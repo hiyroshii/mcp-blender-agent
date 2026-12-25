@@ -9,6 +9,25 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Fixed — Phase 10: Blender 5.x compatibility (layered actions)
+
+- **`animation_inspect` works on Blender 4.4+.** The route read
+  the legacy `action.fcurves`, which no longer exists on the
+  layered action system (layers → strips → channel bags), so the
+  call errored on Blender 5.3.1. Fcurve traversal now detects the
+  API by capability: channel bags on layered actions, the legacy
+  collection on 4.2, with a legacy fallback when a layered action
+  yields nothing. Per-owner counts and spans are slot-aware — an
+  owner reports only the channel bag bound to its `action_slot`.
+  The response contract (field names and shapes) is unchanged.
+- **Regression tests** (`phase10.test.ts`) assert exact fcurve
+  counts and keyframe spans for an object, a light datablock and
+  a material node tree, and run unchanged on both action systems.
+  Suite validated on Blender 4.2.9 (the compatibility floor) and
+  5.3.1 (the production default): the Phase 9/10 tests pass on
+  both, and the three mesh-edit failures seen on 4.2.9 do not
+  occur on 5.3.1.
+
 ### Added — Phase 9: frame control, datablock keyframes, animation inspection
 
 Closes battery 4.3's three animation gaps:
