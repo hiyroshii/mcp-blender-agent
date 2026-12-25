@@ -86,17 +86,37 @@ export function registerExportStaticTools(server: McpServer): void {
     },
     {
       name: "export_gltf",
-      description: "Export selection as glTF 2.0 (.glb or .gltf).",
+      description:
+        "Export selection as glTF 2.0 (.glb or .gltf), with asset-class presets and a structural validation of the produced file in the response. NOTE: animations are exported by default now — the old default silently stripped them (battery 4.3's GLB lost all 25 actions).",
       inputSchema: {
         filepath: z.string().describe("Absolute output filepath."),
         objectNames: z.array(z.string()).min(1).describe("Objects to include in selection."),
+        preset: z.enum(["static", "articulated", "rigged_character", "animated", "pbr_baked"]).optional()
+          .describe("Asset-class preset (explicit parameters below override it). All presets exclude cameras and lights."),
         exportFormat: z.enum(["GLB", "GLTF_SEPARATE", "GLTF_EMBEDDED"]).optional().describe("glTF flavor."),
         exportApply: z.boolean().optional().describe("Apply modifiers on export."),
-        exportAnimations: z.boolean().optional().describe("Include animations."),
+        exportAnimations: z.boolean().optional().describe("Include animations (default true)."),
+        exportAnimationMode: z.enum(["ACTIONS", "ACTIVE_ACTIONS", "BROADCAST", "NLA_TRACKS", "SCENE"]).optional()
+          .describe("How actions become glTF animations."),
+        exportSkins: z.boolean().optional().describe("Include skins (armature deformation)."),
+        exportMorph: z.boolean().optional().describe("Include morph targets (shape keys)."),
         exportYup: z.boolean().optional().describe("Use Y-up convention (default true)."),
         exportExtras: z.boolean().optional().describe("Export custom props as extras."),
       },
       handler: passthroughPost("/export/gltf"),
+    },
+    {
+      name: "export_validate_gltf",
+      description:
+        "Structurally validate an exported .glb/.gltf: counts (nodes, meshes, triangles, materials, animations, channels, skins, joints, morph targets), hierarchy depth, reference integrity, missing external resources, and expectation warnings. Optionally reimports into a throwaway scene and compares what Blender recovers, preserving the current scene.",
+      inputSchema: {
+        filepath: z.string().describe("Absolute path of the exported file."),
+        expectAnimations: z.boolean().optional().describe("Warn when the file's animations don't match this expectation."),
+        expectSkins: z.boolean().optional().describe("Warn when the file's skins don't match this expectation."),
+        expectMorphTargets: z.boolean().optional().describe("Warn when the file has no morph targets."),
+        reimport: z.boolean().optional().describe("Also reimport into a throwaway scene and compare recovery vs the file."),
+      },
+      handler: passthroughPost("/export/validate_gltf"),
     },
   ]);
 }
