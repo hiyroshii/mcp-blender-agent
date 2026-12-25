@@ -184,5 +184,67 @@ export function registerObjectTools(server: McpServer): void {
       },
       handler: passthroughPost("/object/get_info"),
     },
+    {
+      name: "object_set_parent",
+      description:
+        "Parent an object to another, keeping its world transform by default (Phase 6). Cycles are rejected.",
+      inputSchema: {
+        objectName: z.string().describe("Child object."),
+        parentName: z.string().describe("Parent object."),
+        keepWorldTransform: z.boolean().optional().describe("Default true."),
+      },
+      handler: passthroughPost("/object/set_parent"),
+    },
+    {
+      name: "object_clear_parent",
+      description: "Remove an object's parent, keeping its world transform by default.",
+      inputSchema: {
+        objectName: z.string().describe("Object to unparent."),
+        keepWorldTransform: z.boolean().optional().describe("Default true."),
+      },
+      handler: passthroughPost("/object/clear_parent"),
+    },
+    {
+      name: "object_set_origin",
+      description:
+        "Move an object's origin without moving its geometry (Phase 6 — replaces the manual pivot dance). Modes: point (explicit world point), world_origin, bounds_center, geometry_center. Unparented objects only; clear the parent first otherwise.",
+      inputSchema: {
+        objectName: z.string().describe("Object."),
+        mode: z.enum(["point", "world_origin", "bounds_center", "geometry_center"]).describe("Where the origin goes."),
+        point: Vec3.optional().describe("World point for mode 'point'."),
+      },
+      handler: passthroughPost("/object/set_origin"),
+    },
+    {
+      name: "object_create_pivot",
+      description:
+        "Create an EMPTY at a world point and parent objects to it, keeping their world transforms — the hinge pattern for covers, doors and lids: rotate the pivot and the parts follow around it.",
+      inputSchema: {
+        name: z.string().describe("Pivot name."),
+        location: Vec3.describe("World location of the pivot (the hinge point)."),
+        objectNames: z.array(z.string()).optional().describe("Objects to parent to the pivot."),
+        keepWorldTransform: z.boolean().optional().describe("Default true."),
+      },
+      handler: passthroughPost("/object/create_pivot"),
+    },
+    {
+      name: "object_align_origins",
+      description:
+        "Set several objects' origins to one shared world point without moving geometry, so they all rotate around the same pivot.",
+      inputSchema: {
+        objectNames: z.array(z.string()).min(1).describe("Objects to align."),
+        point: Vec3.describe("Shared world pivot point."),
+      },
+      handler: passthroughPost("/object/align_origins"),
+    },
+    {
+      name: "object_hierarchy",
+      description:
+        "Read-only hierarchy tree with local transforms and world origins per node — validate parent chains before animating. Omit rootName for every scene root.",
+      inputSchema: {
+        rootName: z.string().optional().describe("Root object. Omit for all roots."),
+      },
+      handler: passthroughPost("/object/hierarchy"),
+    },
   ]);
 }
