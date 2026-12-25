@@ -9,6 +9,41 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 2: native image return (branch `feature/mcp-hardening-and-evolution`)
+
+- **Native MCP image content** — image-producing tools can now return
+  the produced image as a native MCP `image` content block, in
+  addition to saving it to disk exactly as before:
+  `vision_render_preview`, `vision_snapshot` and `vision_contact_sheet`
+  return the image **by default**; `render_render_still` only when
+  asked. New opt-in/out parameter on all four: `returnImage`
+  (`false` restores the classic text-only result). The base64 payload
+  is never duplicated inside the JSON text block.
+- **Size cap** — images larger than `BLENDER_AGENT_MAX_IMAGE_BYTES`
+  (default 2 MB) are omitted with an explanatory warning instead of
+  failing the call; unreadable files degrade the same way. Modes map
+  to the existing controls: quick diagnostics = preview at low
+  resolution/samples; artistic evaluation = preview/contact sheet at
+  working resolution; final render = `render_render_still` (text-only
+  unless `returnImage: true`).
+- Validated end-to-end with a real MCP client over stdio (new
+  `Tools/test/tools/image-return.test.ts`) and with the Antigravity
+  agent, which received the native image and described the rendered
+  asset's materials and ornaments accurately.
+
+### Fixed — Phase 1 review follow-ups
+
+- **Default allowed roots tightened**: the file path guard's defaults
+  are now the dedicated `~/.blender-agent/workspace` plus the system
+  temp dir — the whole home directory is no longer a default root.
+  Grant project directories via `BLENDER_AGENT_ALLOWED_DIRS`.
+- **Path-guard coverage completed** after auditing every handler:
+  `filepathPrefix`, `outputPath`, `outputDir`, `outputDirectory`,
+  `imagePath` and the PBR texture slots (`baseColor`, `normal`,
+  `metallic`, `roughness` in `material_create_pbr_from_textures`) are
+  now guarded; only absolute-path-looking strings are validated, so
+  non-file uses of those keys are unaffected.
+
 ### Added — Phase 1 hardening (branch `feature/mcp-hardening-and-evolution`)
 
 - **Internal bridge authentication (mandatory)** — new
