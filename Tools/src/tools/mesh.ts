@@ -131,7 +131,7 @@ export function registerMeshTools(server: McpServer): void {
     {
       name: "mesh_move_vertices",
       description:
-        "Move explicit vertex indices by a local-space offset. Validated (mesh type, index range, count cap) before mutating; dryRun reports before/after bounds without changing anything. Pair with mesh_select_vertices to obtain indices.",
+        "Move explicit vertex indices by a local-space offset. Indices are positional at call time — re-run mesh_select_vertices after any topology-changing operation instead of reusing stale indices. Duplicates are de-duplicated. All validation happens before any vertex moves (a rejected call changes nothing); dryRun reports before/after bounds without changing anything. Pair with mesh_select_vertices to obtain indices.",
       inputSchema: {
         objectName: z.string().describe("Mesh object."),
         indices: z.array(z.number().int().min(0)).min(1).describe("Vertex indices to move."),

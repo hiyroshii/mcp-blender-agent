@@ -149,12 +149,22 @@ def mesh_select_vertices(body: dict[str, Any]) -> dict[str, Any]:
         co = mw @ v.co if space == "world" else v.co
         return (co.x, co.y, co.z)
 
+    import math
+
+    def _finite3(values: Any, what: str) -> None:
+        if not values or len(values) != 3 or any(
+            not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) for v in values
+        ):
+            raise InvalidInputError(f"{what} must be [x, y, z] of finite numbers")
+
     indices: list[int] = []
     if mode == "bbox":
         lo = body.get("min")
         hi = body.get("max")
         if not lo or not hi:
             raise InvalidInputError("bbox mode requires min and max [x,y,z]")
+        _finite3(lo, "min")
+        _finite3(hi, "max")
         for v in mesh.vertices:
             p = point(v)
             if lo[0] <= p[0] <= hi[0] and lo[1] <= p[1] <= hi[1] and lo[2] <= p[2] <= hi[2]:
@@ -165,6 +175,9 @@ def mesh_select_vertices(body: dict[str, Any]) -> dict[str, Any]:
             raise InvalidInputError("axis must be x, y or z")
         lo = body.get("minValue")
         hi = body.get("maxValue")
+        for label, bound in (("minValue", lo), ("maxValue", hi)):
+            if bound is not None and (not isinstance(bound, (int, float)) or isinstance(bound, bool) or not math.isfinite(bound)):
+                raise InvalidInputError(f"{label} must be a finite number")
         for v in mesh.vertices:
             value = point(v)[axis]
             if (lo is None or value >= lo) and (hi is None or value <= hi):
@@ -174,6 +187,9 @@ def mesh_select_vertices(body: dict[str, Any]) -> dict[str, Any]:
         radius = body.get("radius")
         if center is None or radius is None:
             raise InvalidInputError("radius mode requires center [x,y,z] and radius")
+        _finite3(center, "center")
+        if not isinstance(radius, (int, float)) or isinstance(radius, bool) or not math.isfinite(radius) or radius <= 0:
+            raise InvalidInputError("radius must be a positive finite number")
         c = mathutils.Vector(center)
         r2 = float(radius) ** 2
         for v in mesh.vertices:
@@ -184,6 +200,7 @@ def mesh_select_vertices(body: dict[str, Any]) -> dict[str, Any]:
         direction = body.get("direction")
         if not direction:
             raise InvalidInputError("normal mode requires direction [x,y,z]")
+        _finite3(direction, "direction")
         d = mathutils.Vector(direction)
         if d.length == 0:
             raise InvalidInputError("direction must be non-zero")
@@ -230,11 +247,24 @@ def mesh_move_vertices(body: dict[str, Any]) -> dict[str, Any]:
         raise InvalidInputError("indices must be a non-empty list of vertex indices")
     if not offset or len(offset) != 3:
         raise InvalidInputError("offset must be [x, y, z]")
+    # Phase 6.1 validation — everything is checked BEFORE any vertex
+    # moves, so a rejected call is atomic (nothing is half-moved).
+    import math
+
+    for component in offset:
+        if not isinstance(component, (int, float)) or isinstance(component, bool) or not math.isfinite(component):
+            raise InvalidInputError(f"offset components must be finite numbers (got {component!r})")
+    bad_types = [i for i in indices if type(i) is not int]
+    if bad_types:
+        raise InvalidInputError(f"indices must be integers (got {bad_types[:5]})")
+    # Duplicate indices are de-duplicated (order preserved): moving a
+    # vertex twice by the same offset is never the caller's intent.
+    indices = list(dict.fromkeys(indices))
     if len(indices) > MAX_MOVED_VERTICES:
         raise InvalidInputError(f"At most {MAX_MOVED_VERTICES} vertices per call (got {len(indices)})")
     mesh = obj.data
     count = len(mesh.vertices)
-    bad = [i for i in indices if not isinstance(i, int) or i < 0 or i >= count]
+    bad = [i for i in indices if i < 0 or i >= count]
     if bad:
         raise InvalidInputError(f"Vertex indices out of range [0, {count}): {bad[:5]}")
 
