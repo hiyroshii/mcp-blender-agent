@@ -9,6 +9,28 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 14: battery regression scenarios with metrics
+
+- **`battery-regression.test.ts`** turns the three artistic
+  batteries into compact automated scenarios — not recreations
+  of the scenes, but the smallest constructions walking the same
+  tool paths: the flask's corrected primitives + transmission
+  glass (4.1), the hat's WAVE/BEND/SUBSURF stack + Sheen Tint
+  velvet (4.2), and the grimoire's one-call pivot hinge,
+  datablock keyframes and animated GLB export (4.3). Every spot
+  where a battery hit a defect that a later phase fixed is
+  asserted on the path (TORUS creation, BEND parametrization,
+  light-energy keyframes, animations surviving export).
+- **Per-scenario metrics** (calls, distinct routes, failures,
+  renders, wall time; exec uses and manual corrections are zero
+  by construction) written as JSON for mechanical comparison
+  across versions and environments. The contrast with the
+  original batteries is the maintenance's balance sheet: the
+  grimoire flow took 719 calls by hand; the regression scenario
+  walks it in 17, with zero failures, on both Blender versions.
+  Suite: 316/8/2 on Blender 5.3.1, 313/11/2 on 4.2.9 (326) —
+  the remaining failures are the known environment set on both.
+
 ### Changed — Phase 13: hybrid Python mode, separated and double-locked
 
 - **New `hybrid` tool profile** (37 tools): the essential typed
