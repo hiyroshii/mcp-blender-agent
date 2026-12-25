@@ -23,6 +23,7 @@ from . import curve_text  # noqa: F401  (Phase 5)
 from . import parenting  # noqa: F401  (Phase 6)
 from . import image_ops  # noqa: F401  (Phase 7)
 from . import rigging_weights  # noqa: F401  (Phase 8)
+from . import animation_frames  # noqa: F401  (Phase 9)
 from . import armature  # noqa: F401
 from . import bone  # noqa: F401
 from . import constraint  # noqa: F401
