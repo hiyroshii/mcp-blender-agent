@@ -62,9 +62,10 @@ The MIT license and upstream copyright are preserved.
   (default 8 MiB) → `413 PAYLOAD_TOO_LARGE`.
 - **Central file path guard** — absolute paths under the file-specific
   body keys (`filepath`, `file_path`, `output_path`, `outputpath`) are
-  resolved (symlinks included) and must live under the allowed roots:
-  `BLENDER_AGENT_ALLOWED_DIRS` or, by default, the user home and the
-  system temp dir; violations return `403 PATH_NOT_ALLOWED`. Disable
+  resolved (symlinks included) and must live under the allowed roots
+  (`BLENDER_AGENT_ALLOWED_DIRS`; defaults tightened later — see the
+  Phase 1 review follow-ups above); violations return
+  `403 PATH_NOT_ALLOWED`. Disable
   with `BLENDER_AGENT_FILE_GUARD=0` (logged warning). The generic
   `path` key is intentionally NOT guarded — it is the /batch route
   path, and guarding it broke batch requests.
