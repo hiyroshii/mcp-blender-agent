@@ -205,14 +205,79 @@ def keyframe_material_node_input(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _action_span(action) -> tuple[float | None, float | None]:
+def _action_fcurves(action) -> list:
+    """Every fcurve of an action, on either action system.
+
+    Blender 4.4+ replaced the flat action model with layered
+    actions: fcurves live in channel bags under
+    layers -> strips -> channelbags, and the legacy
+    ``action.fcurves`` attribute no longer exists. Older Blenders
+    expose ``action.fcurves`` directly and have no ``layers``.
+    Detection is by capability (attribute presence), never by
+    version number. If a layered action yields no fcurves but a
+    legacy collection is still present (transitional builds), the
+    legacy collection wins.
+    """
+    layers = getattr(action, "layers", None)
+    if layers is not None:
+        fcurves: list = []
+        for layer in layers:
+            for strip in layer.strips:
+                bags = getattr(strip, "channelbags", None)
+                if bags is None:
+                    continue
+                for bag in bags:
+                    fcurves.extend(bag.fcurves)
+        if fcurves:
+            return fcurves
+    legacy = getattr(action, "fcurves", None)
+    return list(legacy) if legacy is not None else []
+
+
+def _owner_fcurves(action, anim_data) -> list:
+    """The fcurves that belong to one animated owner.
+
+    On the layered system an action can hold channel bags for
+    several slots; the owner's share is the bag bound to its
+    ``action_slot``. Owners without a slot (and every owner on the
+    legacy system) see the whole action.
+    """
+    slot = getattr(anim_data, "action_slot", None)
+    layers = getattr(action, "layers", None)
+    if slot is None or layers is None:
+        return _action_fcurves(action)
+    fcurves: list = []
+    for layer in layers:
+        for strip in layer.strips:
+            bag = None
+            getter = getattr(strip, "channelbag", None)
+            if callable(getter):
+                try:
+                    bag = getter(slot)
+                except Exception:  # noqa: BLE001 — fall back to scan
+                    bag = None
+            if bag is None:
+                for candidate in getattr(strip, "channelbags", []):
+                    if getattr(candidate, "slot", None) == slot:
+                        bag = candidate
+                        break
+            if bag is not None:
+                fcurves.extend(bag.fcurves)
+    return fcurves
+
+
+def _fcurves_span(fcurves) -> tuple[float | None, float | None]:
     frames: list[float] = []
-    for fcurve in action.fcurves:
+    for fcurve in fcurves:
         for point in fcurve.keyframe_points:
             frames.append(point.co.x)
     if not frames:
         return None, None
     return min(frames), max(frames)
+
+
+def _action_span(action) -> tuple[float | None, float | None]:
+    return _fcurves_span(_action_fcurves(action))
 
 
 @handler("POST", "/animation/inspect")
@@ -234,8 +299,9 @@ def animation_inspect(body: dict[str, Any]) -> dict[str, Any]:
         entry: dict[str, Any] = {"owner": owner_label, "actionName": None, "fcurves": 0, "span": None}
         if anim_data.action:
             entry["actionName"] = anim_data.action.name
-            entry["fcurves"] = len(anim_data.action.fcurves)
-            start, end = _action_span(anim_data.action)
+            owner_fcurves = _owner_fcurves(anim_data.action, anim_data)
+            entry["fcurves"] = len(owner_fcurves)
+            start, end = _fcurves_span(owner_fcurves)
             entry["span"] = [start, end] if start is not None else None
         entry["nlaTracks"] = len(anim_data.nla_tracks)
         entry["nlaStrips"] = sum(len(t.strips) for t in anim_data.nla_tracks)
@@ -259,11 +325,12 @@ def animation_inspect(body: dict[str, Any]) -> dict[str, Any]:
 
     actions = []
     for action in bpy.data.actions:
-        start, end = _action_span(action)
+        all_fcurves = _action_fcurves(action)
+        start, end = _fcurves_span(all_fcurves)
         actions.append({
             "name": action.name,
             "users": action.users,
-            "fcurves": len(action.fcurves),
+            "fcurves": len(all_fcurves),
             "span": [start, end] if start is not None else None,
         })
     return {
