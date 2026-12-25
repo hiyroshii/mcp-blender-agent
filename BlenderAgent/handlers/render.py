@@ -66,6 +66,53 @@ def render_set_engine(body: dict[str, Any]) -> dict[str, Any]:
             "refs": {"sceneName": scene.name}}
 
 
+@handler("POST", "/render/set_cycles_samples")
+def render_set_cycles_samples(body: dict[str, Any]) -> dict[str, Any]:
+    """Configure Cycles sampling for the scene.
+
+    Body: {sceneName?, samples: int, useDenoising?: bool,
+           useAdaptiveSampling?: bool, adaptiveThreshold?: float}
+
+    Cycles defaults to 4096 samples, which makes quick previews needlessly
+    slow on CPU-only hosts; 16-64 samples is the useful preview range.
+    """
+    scene = get_scene(body.get("sceneName"))
+    cycles = getattr(scene, "cycles", None)
+    if cycles is None:
+        raise InvalidInputError("scene has no Cycles settings")
+    samples = body.get("samples")
+    if samples is None:
+        raise InvalidInputError("samples is required")
+    with composite_undo(f"render_set_cycles_samples:{scene.name}/{samples}"):
+        cycles.samples = max(1, int(samples))
+        if body.get("useDenoising") is not None:
+            cycles.use_denoising = bool(body["useDenoising"])
+        if body.get("useAdaptiveSampling") is not None:
+            cycles.use_adaptive_sampling = bool(body["useAdaptiveSampling"])
+        if body.get("adaptiveThreshold") is not None:
+            cycles.adaptive_threshold = float(body["adaptiveThreshold"])
+    return {
+        "ok": True,
+        "data": {
+            "sceneName": scene.name,
+            "samples": cycles.samples,
+            "useDenoising": cycles.use_denoising,
+            "useAdaptiveSampling": cycles.use_adaptive_sampling,
+        },
+        "refs": {"sceneName": scene.name},
+    }
+
+
+def _apply_cycles_samples(scene, body: dict[str, Any]) -> None:
+    """Optional per-render Cycles sample override (body.cyclesSamples)."""
+    samples = body.get("cyclesSamples")
+    if samples is None:
+        return
+    cycles = getattr(scene, "cycles", None)
+    if cycles is not None:
+        cycles.samples = max(1, int(samples))
+
+
 @handler("POST", "/render/set_resolution")
 def render_set_resolution(body: dict[str, Any]) -> dict[str, Any]:
     scene = get_scene(body.get("sceneName"))
@@ -94,6 +141,7 @@ def render_render_still(body: dict[str, Any]) -> dict[str, Any]:
     if not filepath:
         raise InvalidInputError("filepath is required")
     _assert_engine_safe(scene)
+    _apply_cycles_samples(scene, body)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
@@ -115,6 +163,7 @@ def render_render_animation(body: dict[str, Any]) -> dict[str, Any]:
     if not filepath:
         raise InvalidInputError("filepathPrefix is required")
     _assert_engine_safe(scene)
+    _apply_cycles_samples(scene, body)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
