@@ -43,6 +43,42 @@ Per-harness prompts and workflow recipes: [install/PROMPT-TEMPLATES.md](install/
 
 ---
 
+## Tool profiles
+
+The server registers 223 tools by default, and every definition
+costs client context. Set `BLENDER_AGENT_TOOL_PROFILE` at startup to
+expose only what a workflow needs:
+
+| Profile | Tools | Contents |
+| --- | --- | --- |
+| `complete` (default) | 223 | Everything — unchanged behaviour. |
+| `administrator` | 223 | Everything, labelled for admin deployments. |
+| `essential` | 34 | Curated operate-and-render minimum. |
+| `modeling` | 107 | Modeling, materials, scene/object basics. |
+| `rendering` | 84 | Cameras, lights, render, vision + basics. |
+| `animation` | 71 | Actions, keyframes, drivers + basics. |
+| `rigging` | 85 | Armatures, bones, constraints + basics. |
+
+Admin-only tools (process lifecycle, `exec_python`, the generic
+`batch` runner, external generation) are never exposed outside
+`complete`/`administrator`. An unknown profile name aborts startup
+with the valid list. The server logs the active profile and the
+exposed count on startup.
+
+## Batch operations
+
+`object_create_many`, `material_assign_many` and `transform_set_many`
+run the corresponding single operation over a list of items in one
+call (cap: `BLENDER_AGENT_MAX_BATCH_ITEMS`, default 100). Every item
+is reported individually; `ok` is true only when all items succeed,
+and `continueOnError: false` stops at the first failure. All three
+support `dryRun` validation against the live scene. Assignments and
+absolute transform sets are idempotent (re-running converges);
+creates are not — Blender auto-suffixes duplicate names, which the
+create dry run flags as collisions.
+
+---
+
 ## Transports
 
 **stdio is the default** and the recommended transport: the MCP

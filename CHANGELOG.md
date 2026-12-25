@@ -9,6 +9,31 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 4: tool profiles and batch operations
+
+- **Tool profiles** (`BLENDER_AGENT_TOOL_PROFILE`, default
+  `complete`): `essential` (34 tools), `modeling` (107), `rendering`
+  (84), `animation` (71), `rigging` (85), `administrator` (223, like
+  complete). Filtering is central in `registerTools` via the new
+  `Tools/src/profiles.ts` (prefix categories + explicit dual-category
+  and admin-only sets). Admin-only tools (lifecycle, `exec_python`,
+  generic `batch`, external generation) are never exposed outside
+  complete/administrator; unknown profile names abort startup with
+  the valid list. The server logs profile + exposed count at startup.
+- **Batch operations** — new tools `object_create_many`,
+  `material_assign_many` and `transform_set_many`, reusing the
+  single-operation addon routes with per-item results, a configurable
+  aggregate cap (`BLENDER_AGENT_MAX_BATCH_ITEMS`, default 100),
+  `continueOnError` semantics and `dryRun` validation on all three.
+  Assign/set are idempotent by construction; creates are documented
+  as non-idempotent (Blender name suffixing), with dry-run collision
+  detection. Named `transform_set_many` rather than the suggested
+  `transform_apply_many` because it SETS absolute transforms —
+  baking into mesh data remains `object_apply_transform`.
+- Covered by `Tools/test/tools/batch-profiles.test.ts` (7 tests:
+  batch success/partial-failure/dry-run/idempotency, essential and
+  modeling listings, unknown-profile startup abort).
+
 ### Added — Phase 3: Streamable HTTP transport (opt-in)
 
 - **Streamable HTTP transport, disabled by default** — stdio remains
