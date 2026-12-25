@@ -43,6 +43,9 @@ def object_create(body: dict[str, Any]) -> dict[str, Any]:
     Body: {type: 'CUBE'|'PLANE'|'SPHERE'|'CYLINDER'|'CONE'|'TORUS'|'ICOSPHERE'|'EMPTY',
            name?: str, size?: float, location?: [x,y,z],
            rotation?: [x,y,z] (radians), scale?: [x,y,z],
+           depth?: float (CYLINDER/CONE height, default 2.0),
+           radius2?: float (CONE top radius, default 0),
+           minorRadius?: float (TORUS tube radius),
            collectionName?: str}
     """
     import bpy  # type: ignore
@@ -59,7 +62,12 @@ def object_create(body: dict[str, Any]) -> dict[str, Any]:
     name = body.get("name")
     collection_name = body.get("collectionName")
 
-    kwargs: dict[str, Any] = {"location": location, "rotation": rotation, "scale": scale}
+    # Phase 5 fix: "scale" is NOT passed to the primitive operator —
+    # primitive_torus_add rejects it (the long-standing TORUS failure)
+    # and support varies per operator. The operator creates the
+    # primitive at scale 1 and the requested scale is applied to the
+    # object afterwards, which is equivalent and works for every type.
+    kwargs: dict[str, Any] = {"location": location, "rotation": rotation}
     if prim_type == "EMPTY":
         # bpy.ops.object.empty_add takes location/rotation but not scale; pass type for display.
         kwargs = {"location": location, "rotation": rotation, "type": body.get("emptyType", "PLAIN_AXES")}
@@ -68,12 +76,20 @@ def object_create(body: dict[str, Any]) -> dict[str, Any]:
     elif prim_type == "CONE":
         # primitive_cone_add takes radius1 (base) and radius2 (top); not "radius".
         kwargs["radius1"] = size / 2
+        # Phase 5 parametrization: real depth and top radius instead of
+        # the operator defaults (depth was stuck at 2.0).
+        kwargs["depth"] = float(body.get("depth", 2.0))
+        kwargs["radius2"] = float(body.get("radius2", 0.0))
+    elif prim_type == "CYLINDER":
+        kwargs["radius"] = size / 2
+        # Phase 5 parametrization: real depth instead of the fixed 2.0.
+        kwargs["depth"] = float(body.get("depth", 2.0))
     elif prim_type == "TORUS":
         # primitive_torus_add uses major_radius / minor_radius; map size -> major.
         kwargs["major_radius"] = size / 2
-        kwargs["minor_radius"] = max(size / 8, 0.01)
+        kwargs["minor_radius"] = float(body.get("minorRadius", max(size / 8, 0.01)))
     else:
-        # SPHERE, CYLINDER, ICOSPHERE all accept "radius".
+        # SPHERE, ICOSPHERE accept "radius".
         kwargs["radius"] = size / 2
 
     with composite_undo(f"object_create:{prim_type}"):
@@ -82,6 +98,7 @@ def object_create(body: dict[str, Any]) -> dict[str, Any]:
         obj = bpy.context.active_object
         if obj is None:
             raise InvalidInputError(f"Failed to create primitive {prim_type}")
+        obj.scale = scale
         if name:
             obj.name = name
         if collection_name:
