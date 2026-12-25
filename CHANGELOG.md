@@ -9,6 +9,39 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Fixed — Phase 6.1: robustness of the Phase 5/6 features
+
+Findings were confirmed with isolated probes before any fix; the
+full report is in the maintenance workspace
+(`RELATORIO-FASE-6.1.md`). Numeric tolerance: 1e-4.
+
+- **Shear-safe parenting** — `object_set_parent` with
+  keepWorldTransform now simulates and verifies the result before
+  mutating: combinations that induce shear (non-uniform parent scale
+  + rotated child, world error up to 0.435 in probes) are rejected
+  with a clear `INVALID_INPUT` instead of silently moving the object.
+- **Singular-transform guards** — zero-scale (singular) matrices in
+  `object_set_origin` and parenting return structured errors instead
+  of leaking raw mathutils `ValueError`s.
+- **Shared-data guard** — `object_set_origin`/`object_align_origins`
+  reject objects whose datablock has other users; moving the origin
+  no longer drags the other objects' geometry along.
+- **Base vs evaluated honesty** — `object_set_origin` reports
+  `baseGeometryPreserved` and `evaluatedGeometryPreserved` (plus a
+  warning) so origin-dependent modifiers such as MIRROR, whose
+  evaluated result legitimately changes, are visible to the caller.
+  Base bounds are measured from real vertices (Object.bound_box
+  reports the mirrored extent when a MIRROR is present).
+- **Finite-value validation** — origin/pivot points, vertex offsets,
+  selection centers/radii/directions reject NaN/Infinity/booleans.
+- **Mesh-move hardening** — duplicate indices are de-duplicated and
+  all validation runs before any vertex moves (atomic rejection).
+- Verified unaffected and left alone: rotated/non-uniform/
+  negative-scale origins, shape keys, three-level hierarchies,
+  benign parenting (0.0 world error). Profile audit: no admin tool
+  leaks into any content profile; inspect/hierarchy response sizes
+  measured and found bounded (no compact mode warranted).
+
 ### Added — Phase 6: parenting, origins/pivots, hierarchy
 
 - **`object_set_parent` / `object_clear_parent`** — parenting that
