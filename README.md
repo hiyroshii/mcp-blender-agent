@@ -43,6 +43,44 @@ Per-harness prompts and workflow recipes: [install/PROMPT-TEMPLATES.md](install/
 
 ---
 
+## Transports
+
+**stdio is the default** and the recommended transport: the MCP
+client spawns the server locally and no port is opened.
+
+### Streamable HTTP (opt-in, local only)
+
+For HTTP-based MCP clients, the server can listen on a loopback HTTP
+endpoint instead. It is **disabled by default** and intended for local
+development — do not publish it: there is no TLS and no user accounts,
+only the shared internal token.
+
+```bash
+BLENDER_AGENT_MCP_TRANSPORT=http \
+BLENDER_AGENT_MCP_HTTP_PORT=9878 \
+node Tools/dist/index.js
+# → http://127.0.0.1:9878/mcp
+```
+
+- **Auth (mandatory):** every request needs
+  `Authorization: Bearer <token>`, the same internal token the bridge
+  uses (`BLENDER_AGENT_TOKEN`, or the token file at
+  `~/.blender-agent/token` created by the Blender addon). If no token
+  can be resolved the transport fails closed (401 for everything).
+- **Browser defence:** requests with an `Origin` header are rejected
+  (403) and the `Host` header must be loopback — the DNS-rebinding
+  protection the MCP specification requires for local servers.
+- **Binding:** loopback only. Setting `BLENDER_AGENT_MCP_HTTP_HOST`
+  to a non-loopback address is refused at startup; for remote access
+  use a separate authenticated tunnel in front of the loopback port.
+- **Limits:** request bodies are capped (`BLENDER_AGENT_MAX_BODY_BYTES`,
+  default 8 MiB) and requests are rate-limited per address
+  (`BLENDER_AGENT_MCP_HTTP_RATE_PER_MIN`, default 120; `0` disables).
+- Clients must follow the MCP Streamable HTTP session flow
+  (`initialize` → `Mcp-Session-Id` header on subsequent requests).
+
+---
+
 ## Manual install (contributors)
 
 ```powershell

@@ -9,6 +9,25 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 3: Streamable HTTP transport (opt-in)
+
+- **Streamable HTTP transport, disabled by default** — stdio remains
+  the default. Setting `BLENDER_AGENT_MCP_TRANSPORT=http` serves the
+  MCP protocol at `http://127.0.0.1:9878/mcp`
+  (`BLENDER_AGENT_MCP_HTTP_PORT` to change the port) with stateful
+  sessions per the MCP specification.
+- **Same security posture as the addon bridge**: mandatory bearer
+  auth with the shared internal token (fails closed when no token can
+  be resolved), `Origin` rejection + loopback-only `Host` validation
+  (DNS-rebinding defence), request body cap and a per-address rate
+  limit (`BLENDER_AGENT_MCP_HTTP_RATE_PER_MIN`, default 120/min).
+  Non-loopback binds are refused at startup — remote access belongs
+  behind a separate authenticated tunnel, never this endpoint.
+- Documented in the README ("Transports"); covered by
+  `Tools/test/tools/http-transport.test.ts` (401 without token, 403
+  with a browser Origin, 404 for unknown sessions, and a full
+  initialize → tools/list → tools/call round-trip).
+
 ### Added — Phase 2: native image return (branch `feature/mcp-hardening-and-evolution`)
 
 - **Native MCP image content** — image-producing tools can now return
