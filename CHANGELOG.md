@@ -14,7 +14,7 @@ The MIT license and upstream copyright are preserved.
 - **Environment capability detection** — new `BlenderAgent/environment.py`
   probes the host once (background mode, EGL library presence, Cycles
   devices) and derives `eeveeSafe` / `viewportSafe` verdicts. Exposed as
-  `GET /server/environment` and the `environment_capabilities` MCP tool.
+  `GET /environment/capabilities` and the `environment_capabilities` MCP tool.
 - **EEVEE render guard** — `render_render_still` and
   `render_render_animation` refuse to start an EEVEE render in an
   environment where EEVEE aborts the whole Blender process (background
@@ -43,6 +43,24 @@ The MIT license and upstream copyright are preserved.
   capability snapshot, both guards (branching on the reported
   capabilities, so the suite also passes on GUI workstations), the
   Cycles samples control, the Cycles preview, and import normalization.
+
+### Fixed (pre-review pass)
+
+- **Reload collision** — the capabilities route originally lived at
+  `GET /server/environment`; `/server/reload` preserves every `/server/*`
+  route as a builtin, so re-registering it from a handler module failed
+  with a duplicate-registration error and the reload reported failure.
+  The route moved to `GET /environment/capabilities` (the `/server/*`
+  namespace belongs to `server.py`'s own builtins).
+- **`/batch` lost on reload (pre-existing upstream bug)** — the reload
+  snapshot preserved only `/server/*` paths, but `/batch` is registered
+  by `server.py` outside that namespace and vanished on every reload.
+  The snapshot now preserves any route registered by the server module.
+- **Vacuous reload test** — `composite-pipeline`'s handler-count check
+  fetched the before-count with POST against a GET-only route and
+  guarded the assertion with `if (before.ok)`, so it never ran. It now
+  GETs the count and compares unconditionally; the stricter test is what
+  exposed the two defects above.
 
 ### Unchanged by design
 
