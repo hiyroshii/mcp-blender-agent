@@ -9,6 +9,33 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 5: primitives, mesh inspection/editing, curves & text, modifier inspection
+
+- **Primitive parametrization fixed** — `object_create` no longer
+  passes `scale` to the primitive operators (the cause of the
+  long-standing TORUS failure: `primitive_torus_add` rejects it); the
+  scale is applied to the created object instead, uniformly for all
+  types. CYLINDER and CONE accept a real `depth` (both were stuck at
+  the operator default 2.0), CONE accepts `radius2`, TORUS accepts
+  `minorRadius`.
+- **`mesh_inspect`** — read-only topology report: counts, face-type
+  histogram, non-manifold/wire edges, degenerate faces, loose parts,
+  closedness, signed volume, flipped-normal hint, world/local bounds.
+- **`mesh_select_vertices`** — vertex indices by bbox, height,
+  radius or vertex-normal criteria (local/world), read-only, with a
+  capped, truncation-flagged index list.
+- **`mesh_move_vertices`** — moves explicit indices by an offset with
+  type/range/count validation and a bounds-reporting dry run. This
+  (with select) is the controlled vertex-editing path whose absence
+  the 4.x batteries documented.
+- **`curve_create` / `text_create` / `object_convert_to_mesh`** —
+  POLY/BEZIER curves and FONT text objects built as datablocks (no
+  operators), plus a depsgraph evaluated conversion to mesh that
+  works headless. Text inscriptions are no longer impossible.
+- **`modifier_inspect`** — full stack with scalar properties per
+  modifier plus depsgraph-evaluated mesh counts and dimensions.
+- Covered by `Tools/test/tools/phase5.test.ts` (11 tests).
+
 ### Added — Phase 4: tool profiles and batch operations
 
 - **Tool profiles** (`BLENDER_AGENT_TOOL_PROFILE`, default
