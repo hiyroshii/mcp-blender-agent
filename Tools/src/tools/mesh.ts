@@ -101,5 +101,44 @@ export function registerMeshTools(server: McpServer): void {
       inputSchema: { objectName: z.string().describe("Mesh object.") },
       handler: passthroughPost("/mesh/separate_by_loose_parts"),
     },
+    {
+      name: "mesh_inspect",
+      description:
+        "Read-only topology report: vertex/edge/face counts, face-type histogram, non-manifold and wire edges, degenerate faces, loose parts, closedness, signed volume, flipped-normal hint, world/local bounding boxes and dimensions.",
+      inputSchema: { objectName: z.string().describe("Mesh object.") },
+      handler: passthroughPost("/mesh/inspect"),
+    },
+    {
+      name: "mesh_select_vertices",
+      description:
+        "Return vertex indices matching a criterion (read-only; nothing is selected in the scene). Modes: bbox (min/max), height (axis + min/max), radius (center + radius), normal (direction + minDot). Space: local (default) or world.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        mode: z.enum(["bbox", "height", "radius", "normal"]).describe("Selection criterion."),
+        min: Vec3.optional().describe("bbox lower corner."),
+        max: Vec3.optional().describe("bbox upper corner."),
+        minValue: z.number().optional().describe("Height lower bound along the axis."),
+        maxValue: z.number().optional().describe("Height upper bound along the axis."),
+        axis: z.enum(["x", "y", "z"]).optional().describe("Height axis. Default z."),
+        center: Vec3.optional().describe("Radius center."),
+        radius: z.number().positive().optional().describe("Radius distance."),
+        direction: Vec3.optional().describe("Normal direction to match."),
+        minDot: z.number().min(-1).max(1).optional().describe("Minimum vertexNormal·direction. Default 0.9. Vertex normals are corner-averaged — on a cube the top corners score ≈0.577 against +Z."),
+        space: z.enum(["local", "world"]).optional().describe("Coordinate space. Default local."),
+      },
+      handler: passthroughPost("/mesh/select_vertices"),
+    },
+    {
+      name: "mesh_move_vertices",
+      description:
+        "Move explicit vertex indices by a local-space offset. Validated (mesh type, index range, count cap) before mutating; dryRun reports before/after bounds without changing anything. Pair with mesh_select_vertices to obtain indices.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        indices: z.array(z.number().int().min(0)).min(1).describe("Vertex indices to move."),
+        offset: Vec3.describe("Local-space offset [x, y, z]."),
+        dryRun: z.boolean().optional().describe("Report the result without mutating."),
+      },
+      handler: passthroughPost("/mesh/move_vertices"),
+    },
   ]);
 }

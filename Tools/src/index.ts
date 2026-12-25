@@ -65,6 +65,7 @@ import {
 import { registerExecTools } from "./tools/exec.js";
 import { registerVisionTools } from "./tools/vision.js";
 import { registerBatchTools } from "./tools/batch.js";
+import { registerCurveTextTools } from "./tools/curve-text.js";
 import { activeProfile, exposedTools } from "./profiles.js";
 import { registerPostprocTools } from "./tools/postproc.js";
 import { registerParametricTools } from "./tools/parametric.js";
@@ -133,6 +134,9 @@ export function buildServer(): McpServer {
 
   // Phase 4 — batch operations (profile-filtered like every tool)
   registerBatchTools(server);
+
+  // Phase 5 — curves and text
+  registerCurveTextTools(server);
 
   console.error(
     `[blender-agent] tool profile "${activeProfile()}": ${exposedTools().length} tools exposed.`,

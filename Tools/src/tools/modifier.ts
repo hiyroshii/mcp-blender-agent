@@ -56,6 +56,13 @@ export function registerModifierTools(server: McpServer): void {
       handler: passthroughPost("/modifier/list"),
     },
     {
+      name: "modifier_inspect",
+      description:
+        "Full modifier stack with scalar properties per modifier (type, visibility, levels, widths) plus the depsgraph-evaluated mesh counts and dimensions — verify what the stack actually produces.",
+      inputSchema: { objectName: z.string().describe("Object.") },
+      handler: passthroughPost("/modifier/inspect"),
+    },
+    {
       name: "modifier_reorder",
       description: "Move a modifier UP or DOWN in the stack.",
       inputSchema: {

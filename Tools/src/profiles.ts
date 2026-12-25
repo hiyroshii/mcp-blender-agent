@@ -120,7 +120,7 @@ const SHARED_PREFIXES = ["scene_", "collection_", "view_layer_", "object_", "imp
 const CATEGORY_PREFIXES: Record<string, string[]> = {
   modeling: [
     "mesh_", "modifier_", "uv_", "sculpt_", "material_", "shader_", "node_", "geo_",
-    "parametric_", "socket_", "collision_", "asset_",
+    "parametric_", "socket_", "collision_", "asset_", "curve_", "text_",
   ],
   rendering: ["camera_", "light_", "world_", "render_", "compositor_", "vision_", "bake_", "postproc_", "image_"],
   animation: ["action_", "nla_", "keyframe_", "fcurve_", "driver_", "anim_"],
