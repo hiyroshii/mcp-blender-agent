@@ -9,6 +9,35 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 8: rigging weights and deformation validation
+
+Closes the battery-4.2 gap (parenting to an armature created the
+modifier but no weights, and nothing could read weights back):
+
+- **`vertex_group_inspect_weights`** — per-group stats plus a global
+  audit: unweighted vertices, zero-weight-only vertices,
+  unnormalized sums with max deviation, orphan groups (no matching
+  deform bone) and bones without groups. Read-only.
+- **`vertex_group_set_weights`** — batch entries
+  {vertexIndex, groupName, weight} with REPLACE/ADD/SUBTRACT; all
+  entries validated before any application; application grouped by
+  (group, weight) for speed.
+- **`vertex_group_normalize_all`** — normalization with the audit
+  count before/after.
+- **`vertex_group_transfer_weights`** — nearest-vertex transfer
+  between meshes via KDTree (deterministic, operator-free,
+  headless-safe), for imported meshes and existing rigs.
+- **`armature_validate_deformation`** — poses bones and reads the
+  EVALUATED mesh: displacement stats, vertices weighted ≥ 0.5 that
+  did not move (disconnected influence), excessive displacement,
+  NaNs. The original pose is always restored.
+- Semantics worth knowing (pinned by tests): `vg.add` REPLACE sets
+  the weight in that group only — other memberships persist, so
+  overlapping assignments stack until normalized.
+- Covered by `Tools/test/tools/phase8.test.ts` (8 tests) on a real
+  two-bone limb, including detection of influence disconnected by
+  pointing validation at the wrong armature.
+
 ### Added — Phase 7: advanced materials — discovery, batch edits, textures, validated baking
 
 - **`shader_node_inspect`** — dynamic discovery of every socket
