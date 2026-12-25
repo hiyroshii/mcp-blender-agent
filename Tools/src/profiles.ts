@@ -95,6 +95,7 @@ export const ESSENTIAL_TOOLS = new Set([
   "transform_set_many",
   "material_create",
   "material_set_principled",
+  "material_inspect",
   "material_assign_slot",
   "material_assign_many",
   "camera_create",

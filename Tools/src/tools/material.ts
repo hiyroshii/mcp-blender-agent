@@ -167,6 +167,39 @@ export function registerShaderNodeTools(server: McpServer): void {
       },
       handler: passthroughPost("/shader_node/list"),
     },
+    {
+      name: "shader_node_inspect",
+      description:
+        "Dynamic socket and property discovery for shader nodes (Phase 7): every input/output with name, type, default value, link state, plus settable node properties and their enum options — all read from the running Blender. Use BEFORE connecting or setting values: socket names vary across versions (e.g. 'Sheen Tint'). Omit nodeName to inspect the whole tree.",
+      inputSchema: {
+        materialName: z.string().optional(),
+        worldName: z.string().optional(),
+        nodeGroupName: z.string().optional(),
+        nodeName: z.string().optional().describe("One node. Omit for the whole tree."),
+      },
+      handler: passthroughPost("/shader_node/inspect"),
+    },
+    {
+      name: "material_inspect",
+      description:
+        "Inspect a material (Phase 7): user count (shared-material warning), shading settings, node list and the Principled inputs with current values, discovered at runtime.",
+      inputSchema: {
+        materialName: z.string().describe("Material name."),
+      },
+      handler: passthroughPost("/material/inspect"),
+    },
+    {
+      name: "material_set_principled_inputs",
+      description:
+        "Set any Principled BSDF inputs by exact socket name in one call (Phase 7) — Transmission Weight, Coat Weight, Sheen Tint, anything the node actually has. All names and value shapes are validated against the live node BEFORE applying: an unknown socket rejects the whole call with the available list, so a batch never half-applies. Use material_inspect or shader_node_inspect to discover names.",
+      inputSchema: {
+        materialName: z.string().describe("Material name."),
+        inputs: z
+          .record(z.string(), z.union([z.number(), z.array(z.number())]))
+          .describe("Map of socket name to a number (VALUE sockets) or number array (RGBA/VECTOR sockets)."),
+      },
+      handler: passthroughPost("/material/set_principled_inputs"),
+    },
   ]);
 }
 
