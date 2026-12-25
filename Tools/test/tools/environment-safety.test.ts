@@ -25,7 +25,7 @@ let caps: Capabilities;
 describe("environment capabilities + render safety (fork)", () => {
   beforeAll(async () => {
     await startBlender();
-    const res = await blenderGet<Capabilities>("/server/environment");
+    const res = await blenderGet<Capabilities>("/environment/capabilities");
     expect(res.ok).toBe(true);
     caps = res.data as Capabilities;
   }, 90_000);
