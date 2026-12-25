@@ -223,18 +223,6 @@ export function registerAnimationTools(server: McpServer): void {
       handler: passthroughPost("/scene/set_frame"),
     },
     {
-      name: "scene_set_frame_range",
-      description:
-        "Set the scene's frame range and/or current frame (route existed without a tool; registered in Phase 9).",
-      inputSchema: {
-        sceneName: z.string().optional().describe("Scene. Omit for the active scene."),
-        frameStart: z.number().int().optional(),
-        frameEnd: z.number().int().optional(),
-        frameCurrent: z.number().int().optional(),
-      },
-      handler: passthroughPost("/scene/set_frame_range"),
-    },
-    {
       name: "keyframe_datablock",
       description:
         "Keyframe a property on a non-object datablock (Phase 9): a light's energy, camera data, material or world properties. The data path is resolved before keying — an unresolvable path is rejected with the reason. For shader node inputs use keyframe_material_node_input.",

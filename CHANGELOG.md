@@ -16,9 +16,7 @@ Closes battery 4.3's three animation gaps:
 - **`scene_set_frame`** — sets the current frame (evaluating the
   scene) and optionally reports evaluated world bounding boxes at
   that frame: arbitrary-frame inspection of articulated assemblies
-  without the one-frame-render workaround. The pre-existing
-  `scene_set_frame_range` route, which had no MCP tool, is now
-  registered as well.
+  without the one-frame-render workaround.
 - **`keyframe_datablock`** — keyframes properties on non-object
   datablocks (light energy, camera data, material/world props) with
   the data path resolved and validated BEFORE keying.
