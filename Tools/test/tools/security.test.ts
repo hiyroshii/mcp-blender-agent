@@ -83,6 +83,22 @@ describe("file path guard", () => {
     expect(res.errorCode).toBe("PATH_NOT_ALLOWED");
   });
 
+  it("rejects render output directly in the home directory (tightened defaults)", async () => {
+    const res = await blenderPost("/render/render_still", {
+      filepath: "/home/hatch/blender-agent-should-not-write-here.png",
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe("PATH_NOT_ALLOWED");
+  });
+
+  it("rejects animation output prefixes outside the allowed roots", async () => {
+    const res = await blenderPost("/render/render_animation", {
+      filepathPrefix: "/etc/blender-agent-anim_",
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe("PATH_NOT_ALLOWED");
+  });
+
   it("allows render output under the temp directory", async () => {
     const eng = await blenderPost("/render/set_engine", { engine: "CYCLES" });
     expect(eng.ok).toBe(true);
