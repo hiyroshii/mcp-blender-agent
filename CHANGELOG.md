@@ -9,6 +9,46 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 1 hardening (branch `feature/mcp-hardening-and-evolution`)
+
+- **Internal bridge authentication (mandatory)** — new
+  `BlenderAgent/security.py`: the Node bridge and the addon share a
+  token resolved identically on both sides (env `BLENDER_AGENT_TOKEN`,
+  else a token file at `BLENDER_AGENT_TOKEN_FILE` or
+  `~/.blender-agent/token`, created by the addon with 0600
+  permissions). Requests without a valid `Authorization: Bearer`
+  token get `401 UNAUTHORIZED`; the token is never logged.
+- **Origin/Host defence** — requests carrying an `Origin` header are
+  rejected (`403 ORIGIN_FORBIDDEN`) and the `Host` header must be a
+  loopback address (`403 HOST_FORBIDDEN`), closing the DNS-rebinding /
+  drive-by-browser path to the local bridge. The server still binds
+  127.0.0.1 only.
+- **Request body cap** — `BLENDER_AGENT_MAX_BODY_BYTES`
+  (default 8 MiB) → `413 PAYLOAD_TOO_LARGE`.
+- **Central file path guard** — absolute paths under the file-specific
+  body keys (`filepath`, `file_path`, `output_path`, `outputpath`) are
+  resolved (symlinks included) and must live under the allowed roots:
+  `BLENDER_AGENT_ALLOWED_DIRS` or, by default, the user home and the
+  system temp dir; violations return `403 PATH_NOT_ALLOWED`. Disable
+  with `BLENDER_AGENT_FILE_GUARD=0` (logged warning). The generic
+  `path` key is intentionally NOT guarded — it is the /batch route
+  path, and guarding it broke batch requests.
+- **Security integration tests** — `Tools/test/tools/security.test.ts`
+  covers authenticated success, 401 (missing/wrong token), 403
+  (browser Origin), exec-permission consistency and the path guard
+  (negative: `/etc/...`; positive: temp dir).
+
+### Fixed — Phase 1
+
+- **`exec_status` tool always failed**: the addon route is
+  `POST /exec/status` but the MCP tool used a GET passthrough.
+- **Reported exec permission diverged from the effective one**:
+  `/server/status` read `BLENDER_AGENT_ALLOW_EXEC == "1"` while the
+  gate itself reads `BLENDER_AGENT_ALLOW_EXEC_PYTHON` (accepting
+  1/true/yes/on). Both now use the single predicate
+  `helpers.exec_python_allowed()`; `/server/status` also reports
+  `internalAuth: true`.
+
 ### Added
 
 - **Environment capability detection** — new `BlenderAgent/environment.py`
