@@ -15,12 +15,22 @@
  *   rendering     cameras, lights, render, vision + shared basics.
  *   animation     actions, keyframes, drivers + shared basics.
  *   rigging       armatures, bones, constraints + shared basics.
+ *   hybrid        Phase 13: the essential set PLUS the raw Python
+ *                 escape hatch (exec_python/exec_status) — and
+ *                 nothing else. Deliberately separated from every
+ *                 other profile: since Phase 13 the exec tools are
+ *                 exposed ONLY here, not even in complete or
+ *                 administrator. Selecting this profile is the
+ *                 operator's deliberate opt-in, and it is only the
+ *                 first lock — the addon ALSO requires
+ *                 BLENDER_AGENT_ALLOW_EXEC_PYTHON=1 in its own
+ *                 environment before anything executes.
  *
- * Admin-only tools (process lifecycle, arbitrary code execution,
- * the generic /batch runner, external generation) are NEVER exposed
- * outside complete/administrator. Unknown profile names abort
- * startup with the valid list — a typo must not silently widen or
- * shrink the surface.
+ * Admin-only tools (process lifecycle, the generic /batch runner,
+ * external generation) are NEVER exposed outside
+ * complete/administrator. Unknown profile names abort startup with
+ * the valid list — a typo must not silently widen or shrink the
+ * surface.
  */
 
 export const PROFILE_NAMES = [
@@ -31,6 +41,7 @@ export const PROFILE_NAMES = [
   "animation",
   "rigging",
   "administrator",
+  "hybrid",
 ] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
 
@@ -45,6 +56,14 @@ export function activeProfile(): ProfileName {
     );
   }
   cached = raw as ProfileName;
+  if (cached === "hybrid") {
+    console.error(
+      "[blender-agent] WARNING: hybrid profile — exec_python runs ARBITRARY Python " +
+        "inside Blender. It is not a typed tool: no input validation, no undo " +
+        "discipline, no path guard. It also stays inert until the addon is started " +
+        "with BLENDER_AGENT_ALLOW_EXEC_PYTHON=1. Prefer the typed tools.",
+    );
+  }
   return cached;
 }
 
@@ -57,14 +76,12 @@ export function exposedTools(): readonly string[] {
   return exposed;
 }
 
-/** Admin-only: lifecycle, code execution, generic batch, external AI. */
+/** Admin-only: lifecycle, generic batch, external AI. */
 const ADMIN_ONLY_EXACT = new Set([
   "batch",
   "blender_launch",
   "blender_quit",
   "addon_restart",
-  "exec_python",
-  "exec_status",
   "server_shutdown",
   "server_handlers",
   "generate_image_to_3d",
@@ -75,6 +92,17 @@ const ADMIN_ONLY_EXACT = new Set([
 
 function isAdminOnly(name: string): boolean {
   return ADMIN_ONLY_EXACT.has(name);
+}
+
+/**
+ * Hybrid-only (Phase 13): the raw Python escape hatch lives in the
+ * hybrid profile ALONE — deliberately separated from every main
+ * profile, including complete and administrator.
+ */
+const HYBRID_ONLY_EXACT = new Set(["exec_python", "exec_status"]);
+
+function isHybridOnly(name: string): boolean {
+  return HYBRID_ONLY_EXACT.has(name);
 }
 
 /** Curated minimal set for the essential profile. */
@@ -156,6 +184,8 @@ function categoriesOf(name: string): string[] {
 }
 
 export function toolAllowed(name: string, profile: ProfileName = activeProfile()): boolean {
+  if (isHybridOnly(name)) return profile === "hybrid";
+  if (profile === "hybrid") return ESSENTIAL_TOOLS.has(name);
   if (profile === "complete" || profile === "administrator") return true;
   if (isAdminOnly(name)) return false;
   if (profile === "essential") return ESSENTIAL_TOOLS.has(name);

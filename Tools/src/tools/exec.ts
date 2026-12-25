@@ -1,5 +1,8 @@
 /**
- * Raw Python exec — disabled unless BLENDER_AGENT_ALLOW_EXEC_PYTHON=1 (ADR-008).
+ * Raw Python exec — HYBRID PROFILE ONLY (Phase 13), and even then
+ * disabled unless BLENDER_AGENT_ALLOW_EXEC_PYTHON=1 (ADR-008).
+ * Deliberate double opt-in: the operator selects the hybrid tool
+ * profile AND sets the addon's environment flag.
  */
 
 import { z } from "zod";
@@ -12,7 +15,7 @@ export function registerExecTools(server: McpServer): void {
     {
       name: "exec_python",
       description:
-        "Execute an arbitrary Python snippet inside Blender. DISABLED by default — requires BLENDER_AGENT_ALLOW_EXEC_PYTHON=1 set BEFORE Blender starts.",
+        "HYBRID MODE ONLY — execute an arbitrary Python snippet inside Blender. This is NOT a typed tool and is not equivalent to one: no input validation, no undo discipline, no path guard, no structured contract on what the code does. Exposed only in the hybrid profile, and inert until the addon is ALSO started with BLENDER_AGENT_ALLOW_EXEC_PYTHON=1 (deliberate double opt-in). Prefer the typed tools; use this only when no typed tool can do the job, and expect the execution to be audit-logged (code hash + size).",
       inputSchema: {
         code: z.string().min(1).describe("Python source. Set `_result = ...` to return data."),
       },
@@ -20,7 +23,7 @@ export function registerExecTools(server: McpServer): void {
     },
     {
       name: "exec_status",
-      description: "Return whether exec_python is currently enabled and the running Python version.",
+      description: "Hybrid mode: return whether exec_python is currently enabled in the addon and the running Python version.",
       inputSchema: {},
       handler: passthroughPost("/exec/status"),
     },
