@@ -9,6 +9,33 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 7: advanced materials — discovery, batch edits, textures, validated baking
+
+- **`shader_node_inspect`** — dynamic discovery of every socket
+  (name, type, default value, link state) and every settable node
+  property with its enum options, read from the running Blender.
+  Socket names are never assumed again (the battery-4.2 "Sheen Tint"
+  lesson). One serialization trap found by tests: the node UI
+  `color` property reports RNA type FLOAT but holds a mathutils
+  Color — now serialized as floats like any short numeric sequence.
+- **`material_inspect`** — users count (with a shared-material
+  warning), shading settings, node list and Principled inputs.
+- **`material_set_principled_inputs`** — set ANY Principled socket
+  by exact name in one call (transmission, coat, sheen, ...). All
+  names and value shapes are validated against the live node before
+  applying; an unknown socket rejects the whole batch with the
+  available-name list. Also added to the essential profile via
+  `material_inspect`.
+- **`image_list` / `image_inspect` / `image_set_colorspace`** —
+  texture inventory and colorspace management (data maps must be
+  Non-Color; a wrong colorspace is a silent quality bug).
+- **`bake_validate`** — preflight that reports mesh/UV/material/
+  active-image checks separately, and **`bake_run` `verify`** —
+  sampled before/after pixel statistics proving the target image
+  actually changed, with a warning when it did not.
+- Covered by `Tools/test/tools/phase7.test.ts` (9 tests), including
+  a real EMIT bake whose verification reports the image change.
+
 ### Fixed — Phase 6.1: robustness of the Phase 5/6 features
 
 Findings were confirmed with isolated probes before any fix; the
