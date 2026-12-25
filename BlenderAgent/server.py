@@ -496,8 +496,14 @@ def _server_reload(_body: dict[str, Any]) -> dict[str, Any]:
     import importlib
     import sys as _sys
 
-    # Snapshot built-in /server/* handlers so we don't lose them when wiping.
-    builtin = {k: v for k, v in _handlers.items() if k[1].startswith("/server/")}
+    # Snapshot the handlers registered by this module itself (the /server/*
+    # builtins, plus /batch) so we don't lose them when wiping. Keying on
+    # the path prefix alone dropped /batch on every reload; keying on the
+    # registering module covers every route server.py owns.
+    builtin = {
+        k: v for k, v in _handlers.items()
+        if k[1].startswith("/server/") or getattr(v, "__module__", "") == __name__
+    }
 
     # Wipe so duplicate registration doesn't trip
     _handlers.clear()
