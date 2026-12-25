@@ -20,7 +20,10 @@ Phase 1 hardening (feature/mcp-hardening-and-evolution):
 - **File path guard.** Paths handed to file/render/import/export tools
   must resolve (symlinks included) under an allowed root:
   ``BLENDER_AGENT_ALLOWED_DIRS`` (``os.pathsep``-separated) or, by
-  default, the user's home directory and the system temp directory.
+  default, a dedicated workspace (``~/.blender-agent/workspace``) and
+  the system temp directory. The whole home directory is NOT a default
+  root (production policy, tightened after the Phase 1 review): grant
+  project directories explicitly via the env var.
   Set ``BLENDER_AGENT_FILE_GUARD=0`` to disable (compatibility escape
   hatch; a warning is logged at startup).
 """
@@ -42,10 +45,18 @@ _TOKEN: Optional[str] = None
 _DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024
 
 # Body keys whose string values are filesystem paths guarded centrally.
-# Deliberately file-specific: a generic "path" key is the batch route
-# path ("/object/create"), not a file — guarding it broke /batch.
+# Coverage audited against every handler (Phase 1 review): these are
+# all the keys any handler treats as a file or directory path.
+# Deliberately NOT guarded: "path" (the /batch route path), "parentPath"
+# (collection hierarchy), "pathMode" (export enum), "dataPath"
+# (animation). The texture-slot keys (baseColor, normal, metallic,
+# roughness) carry file paths only in material_create_pbr_from_textures;
+# elsewhere they hold arrays/numbers, which the guard ignores because
+# it only validates absolute-path-looking strings.
 PATH_KEYS = frozenset({
     "filepath", "file_path", "output_path", "outputpath",
+    "filepathPrefix", "outputPath", "outputDir", "outputDirectory",
+    "imagePath", "baseColor", "normal", "metallic", "roughness",
 })
 
 
@@ -168,6 +179,18 @@ def file_guard_enabled() -> bool:
     }
 
 
+def workspace_dir() -> Path:
+    """Dedicated default work root, next to the token file."""
+    return _token_file().parent / "workspace"
+
+
+def ensure_workspace() -> None:
+    try:
+        workspace_dir().mkdir(parents=True, exist_ok=True)
+    except OSError:
+        logger.warning("could not create workspace dir %s", workspace_dir())
+
+
 def allowed_roots() -> list[Path]:
     raw = os.environ.get("BLENDER_AGENT_ALLOWED_DIRS", "")
     roots: list[Path] = []
@@ -177,7 +200,9 @@ def allowed_roots() -> list[Path]:
             if part:
                 roots.append(Path(part).expanduser())
     if not roots:
-        roots = [Path.home(), Path(tempfile.gettempdir())]
+        # Production policy: dedicated workspace + temp only. The home
+        # directory as a whole is intentionally NOT a default root.
+        roots = [workspace_dir(), Path(tempfile.gettempdir())]
     resolved: list[Path] = []
     for root in roots:
         try:

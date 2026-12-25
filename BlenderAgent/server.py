@@ -314,6 +314,7 @@ def start() -> None:
     # Phase 1: ensure the internal token exists (creates the 0600
     # token file on first run) before accepting any request.
     security.get_token()
+    security.ensure_workspace()
     if not security.file_guard_enabled():
         logger.warning("BLENDER_AGENT_FILE_GUARD=0 — file path guard disabled")
 
