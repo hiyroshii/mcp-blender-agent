@@ -21,6 +21,13 @@ export function registerServerTools(server: McpServer): void {
       handler: passthroughGet("/server/status"),
     },
     {
+      name: "environment_capabilities",
+      description:
+        "Report what this Blender process can safely do: background/headless mode, EGL availability, whether EEVEE and viewport tools are safe here, and Cycles compute devices. Check this before choosing a render path on an unknown host.",
+      inputSchema: {},
+      handler: passthroughGet("/environment/capabilities"),
+    },
+    {
       name: "server_handlers",
       description: "List all registered handler routes inside the BlenderAgent addon.",
       inputSchema: {},

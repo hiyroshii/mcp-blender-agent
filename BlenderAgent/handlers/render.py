@@ -5,12 +5,33 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from ..environment import eevee_safe, is_eevee_engine
 from ..helpers import (
+    BlenderAgentError,
     InvalidInputError,
     composite_undo,
     get_scene,
 )
 from ..server import handler
+
+
+def _assert_engine_safe(scene) -> None:
+    """Refuse EEVEE renders that would abort this process.
+
+    On a headless host without EGL, an EEVEE render does not fail politely —
+    the graphics stack aborts and the whole Blender session dies with it.
+    Cycles is never forced on the caller; the structured error tells the
+    agent to pick a safe engine explicitly.
+    """
+    engine = scene.render.engine
+    if is_eevee_engine(engine) and not eevee_safe():
+        raise BlenderAgentError(
+            f"Refusing to render with {engine}: this Blender is running in "
+            "background mode without EGL, where EEVEE aborts the process. "
+            "Set the scene engine to CYCLES (render_set_engine) or use "
+            "vision_render_preview, which renders with Cycles.",
+            error_code="EEVEE_UNSAFE_ENVIRONMENT",
+        )
 
 
 @handler("POST", "/render/set_engine")
@@ -45,6 +66,53 @@ def render_set_engine(body: dict[str, Any]) -> dict[str, Any]:
             "refs": {"sceneName": scene.name}}
 
 
+@handler("POST", "/render/set_cycles_samples")
+def render_set_cycles_samples(body: dict[str, Any]) -> dict[str, Any]:
+    """Configure Cycles sampling for the scene.
+
+    Body: {sceneName?, samples: int, useDenoising?: bool,
+           useAdaptiveSampling?: bool, adaptiveThreshold?: float}
+
+    Cycles defaults to 4096 samples, which makes quick previews needlessly
+    slow on CPU-only hosts; 16-64 samples is the useful preview range.
+    """
+    scene = get_scene(body.get("sceneName"))
+    cycles = getattr(scene, "cycles", None)
+    if cycles is None:
+        raise InvalidInputError("scene has no Cycles settings")
+    samples = body.get("samples")
+    if samples is None:
+        raise InvalidInputError("samples is required")
+    with composite_undo(f"render_set_cycles_samples:{scene.name}/{samples}"):
+        cycles.samples = max(1, int(samples))
+        if body.get("useDenoising") is not None:
+            cycles.use_denoising = bool(body["useDenoising"])
+        if body.get("useAdaptiveSampling") is not None:
+            cycles.use_adaptive_sampling = bool(body["useAdaptiveSampling"])
+        if body.get("adaptiveThreshold") is not None:
+            cycles.adaptive_threshold = float(body["adaptiveThreshold"])
+    return {
+        "ok": True,
+        "data": {
+            "sceneName": scene.name,
+            "samples": cycles.samples,
+            "useDenoising": cycles.use_denoising,
+            "useAdaptiveSampling": cycles.use_adaptive_sampling,
+        },
+        "refs": {"sceneName": scene.name},
+    }
+
+
+def _apply_cycles_samples(scene, body: dict[str, Any]) -> None:
+    """Optional per-render Cycles sample override (body.cyclesSamples)."""
+    samples = body.get("cyclesSamples")
+    if samples is None:
+        return
+    cycles = getattr(scene, "cycles", None)
+    if cycles is not None:
+        cycles.samples = max(1, int(samples))
+
+
 @handler("POST", "/render/set_resolution")
 def render_set_resolution(body: dict[str, Any]) -> dict[str, Any]:
     scene = get_scene(body.get("sceneName"))
@@ -72,6 +140,8 @@ def render_render_still(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepath")
     if not filepath:
         raise InvalidInputError("filepath is required")
+    _assert_engine_safe(scene)
+    _apply_cycles_samples(scene, body)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
@@ -92,6 +162,8 @@ def render_render_animation(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepathPrefix")
     if not filepath:
         raise InvalidInputError("filepathPrefix is required")
+    _assert_engine_safe(scene)
+    _apply_cycles_samples(scene, body)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)

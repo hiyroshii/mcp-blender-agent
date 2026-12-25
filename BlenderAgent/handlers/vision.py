@@ -19,7 +19,9 @@ import os
 import tempfile
 from typing import Any, Iterable, List, Optional, Tuple
 
+from ..environment import eevee_safe
 from ..helpers import (
+    BlenderAgentError,
     InvalidInputError,
     get_object,
     get_scene,
@@ -181,6 +183,13 @@ def _set_fast_engine(scene: Any, engine_override: Optional[str], samples: int) -
         except (TypeError, ValueError):
             continue
     eng = scene.render.engine
+    if eng in _EEVEE_ENGINES and not eevee_safe():
+        raise BlenderAgentError(
+            "This vision tool would render with EEVEE, which aborts the "
+            "process in background mode without EGL. Pass engine='CYCLES' "
+            "to render with Cycles here, or use vision_render_preview.",
+            error_code="EEVEE_UNSAFE_ENVIRONMENT",
+        )
     if eng in _EEVEE_ENGINES and hasattr(scene, "eevee"):
         try:
             scene.eevee.taa_render_samples = max(1, samples)
@@ -820,6 +829,87 @@ def vision_snapshot(body: dict[str, Any]) -> dict[str, Any]:
         "nextSteps": [
             "open the PNG and self-critique against the brief",
             "for the final beauty gate use vision_contact_sheet or a full render",
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# render_preview (fork addition) — Cycles-based inspection that is safe in
+# every environment, including headless hosts without EGL where the EEVEE
+# fast path and viewport screenshots are unavailable.
+# ---------------------------------------------------------------------------
+
+@handler("POST", "/vision/render_preview", timeout=300.0)
+def vision_render_preview(body: dict[str, Any]) -> dict[str, Any]:
+    """One framed preview PNG rendered with Cycles at low samples.
+
+    Unlike /vision/snapshot this never touches the viewport or EEVEE, so it
+    works in background mode on hosts without a GPU/EGL. Scene engine,
+    samples, camera, resolution and output settings are restored after.
+
+    Body:
+        outputPath: str          — PNG path (parent dir auto-created)
+        objectNames?: list[str]  — frame these; omit ⇒ frame everything visible
+        angle?: str              — same angles as /vision/snapshot
+        resolution?: int         — square px, default 512
+        samples?: int            — Cycles samples, default 32
+        sceneName?: str
+    """
+    import bpy  # type: ignore
+
+    output_path = body.get("outputPath")
+    if not output_path:
+        raise InvalidInputError("outputPath is required")
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+
+    angle = _normalize_angle(str(body.get("angle", "three_quarter")))
+    targets = _resolve_targets(body)
+    if not targets:
+        raise InvalidInputError("no renderable objects to capture")
+
+    scene = get_scene(body.get("sceneName"))
+    resolution = int(body.get("resolution", 512))
+    samples = int(body.get("samples", 32))
+    cam_angle = angle if angle in _CAMERA_ANGLES else "three_quarter"
+
+    prev_camera = scene.camera
+    prev_res_x = scene.render.resolution_x
+    prev_res_y = scene.render.resolution_y
+    prev_filepath = scene.render.filepath
+    prev_file_format = scene.render.image_settings.file_format
+    engine_prev: Optional[dict[str, Any]] = None
+    cam_obj = None
+    try:
+        engine_prev = _set_fast_engine(scene, "CYCLES", samples)
+        scene.render.resolution_x = resolution
+        scene.render.resolution_y = resolution
+        scene.render.image_settings.file_format = "PNG"
+        cam_obj, _created = _place_camera_around(scene, targets, cam_angle)
+        scene.camera = cam_obj
+        scene.render.filepath = output_path
+        bpy.ops.render.render(write_still=True)
+    finally:
+        scene.camera = prev_camera
+        if engine_prev is not None:
+            _restore_engine(scene, engine_prev)
+        scene.render.resolution_x = prev_res_x
+        scene.render.resolution_y = prev_res_y
+        scene.render.filepath = prev_filepath
+        scene.render.image_settings.file_format = prev_file_format
+        if cam_obj is not None:
+            try:
+                bpy.data.objects.remove(cam_obj, do_unlink=True)
+            except Exception:  # noqa: BLE001
+                pass
+
+    return {
+        "ok": True,
+        "data": {"filepath": output_path, "mode": "cycles_render", "angle": cam_angle,
+                 "samples": samples},
+        "refs": {"filepath": output_path, "snapshot": output_path},
+        "nextSteps": [
+            "open the PNG and self-critique against the brief",
+            "vision_snapshot stays faster on GUI hosts with EEVEE available",
         ],
     }
 

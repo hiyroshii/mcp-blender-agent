@@ -176,6 +176,19 @@ export function registerRenderTools(server: McpServer): void {
       handler: passthroughPost("/render/set_resolution"),
     },
     {
+      name: "render_set_cycles_samples",
+      description:
+        "Set Cycles sampling for the scene: samples (the 4096 default makes CPU previews slow; 16-64 is the preview range), optional denoising and adaptive sampling. Applies to subsequent renders.",
+      inputSchema: {
+        sceneName: z.string().optional().describe("Scene; default = active."),
+        samples: z.number().int().min(1).max(100000).describe("Cycles render samples."),
+        useDenoising: z.boolean().optional().describe("Enable denoising."),
+        useAdaptiveSampling: z.boolean().optional().describe("Enable adaptive sampling."),
+        adaptiveThreshold: z.number().min(0).max(1).optional().describe("Adaptive sampling noise threshold."),
+      },
+      handler: passthroughPost("/render/set_cycles_samples"),
+    },
+    {
       name: "render_render_still",
       description: "Render a single frame and save to filepath.",
       inputSchema: {
@@ -185,6 +198,9 @@ export function registerRenderTools(server: McpServer): void {
           .enum(["PNG", "JPEG", "OPEN_EXR", "OPEN_EXR_MULTILAYER", "TIFF", "TARGA"])
           .optional()
           .describe("File format (default PNG)."),
+        cyclesSamples: z.number().int().min(1).max(100000).optional().describe(
+          "Optional Cycles samples override applied to the scene before rendering.",
+        ),
       },
       handler: passthroughPost("/render/render_still", { timeoutMs: 300_000 }),
     },
@@ -198,6 +214,9 @@ export function registerRenderTools(server: McpServer): void {
           .enum(["PNG", "JPEG", "OPEN_EXR", "OPEN_EXR_MULTILAYER", "TIFF", "TARGA"])
           .optional()
           .describe("File format (default PNG)."),
+        cyclesSamples: z.number().int().min(1).max(100000).optional().describe(
+          "Optional Cycles samples override applied to the scene before rendering.",
+        ),
       },
       handler: passthroughPost("/render/render_animation", { timeoutMs: 900_000 }),
     },

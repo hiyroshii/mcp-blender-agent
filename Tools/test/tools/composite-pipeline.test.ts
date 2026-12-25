@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { blenderPost, startBlender, stopBlender } from "../bootstrap.js";
+import { blenderGet, blenderPost, startBlender, stopBlender } from "../bootstrap.js";
 
 let workDir = "";
 
@@ -312,10 +312,13 @@ describe("composite pipeline endpoints (ARTIS support)", () => {
   // ── /server/reload ─────────────────────────────────────────────────────
   describe("/server/reload", () => {
     it("re-imports handler submodules and preserves handler count", async () => {
-      const before = await blenderPost<{ handlers: string[]; count: number }>(
-        "/server/handlers", {},
+      // /server/handlers is a GET route — fetch it as one. (This used to
+      // POST and guard the comparison with `if (before.ok)`, which made
+      // the count check silently never run.)
+      const before = await blenderGet<{ handlers: string[]; count: number }>(
+        "/server/handlers",
       );
-      // /server/handlers is a GET — fall back if POST routing differs
+      expect(before.ok).toBe(true);
       const r = await blenderPost<{
         reloadedCount: number; handlerCount: number; errorCount: number;
       }>("/server/reload", {});
@@ -323,9 +326,7 @@ describe("composite pipeline endpoints (ARTIS support)", () => {
       expect(r.data?.errorCount).toBe(0);
       expect(r.data?.reloadedCount).toBeGreaterThan(0);
       expect(r.data?.handlerCount).toBeGreaterThan(0);
-      if (before.ok) {
-        expect(r.data?.handlerCount).toBe(before.data?.count);
-      }
+      expect(r.data?.handlerCount).toBe(before.data?.count);
     });
   });
 });
