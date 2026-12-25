@@ -7,18 +7,17 @@ BEFORE Blender starts the addon (or before serve_blocking()).
 from __future__ import annotations
 
 import io
-import os
 import sys
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
 from typing import Any
 
-from ..helpers import ExecDisabledError, InvalidInputError
+from ..helpers import ExecDisabledError, InvalidInputError, exec_python_allowed
 from ..server import handler
 
 
 def _exec_allowed() -> bool:
-    return os.environ.get("BLENDER_AGENT_ALLOW_EXEC_PYTHON", "").lower() in {"1", "true", "yes", "on"}
+    return exec_python_allowed()
 
 
 @handler("POST", "/exec/python")

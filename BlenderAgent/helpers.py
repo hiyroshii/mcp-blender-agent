@@ -12,10 +12,22 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional, TypeVar
 
 logger = logging.getLogger("BlenderAgent.helpers")
+
+
+def exec_python_allowed() -> bool:
+    """Single source of truth for the exec_python gate (ADR-008).
+
+    Used by the exec handler itself AND by /server/status, so the
+    reported permission always matches the effective one.
+    """
+    return os.environ.get("BLENDER_AGENT_ALLOW_EXEC_PYTHON", "").lower() in {
+        "1", "true", "yes", "on",
+    }
 
 T = TypeVar("T")
 

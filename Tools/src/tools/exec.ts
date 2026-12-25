@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { passthroughGet, passthroughPost, registerTools } from "../tool-helpers.js";
+import { passthroughPost, registerTools } from "../tool-helpers.js";
 
 export function registerExecTools(server: McpServer): void {
   registerTools(server, [
@@ -22,7 +22,7 @@ export function registerExecTools(server: McpServer): void {
       name: "exec_status",
       description: "Return whether exec_python is currently enabled and the running Python version.",
       inputSchema: {},
-      handler: passthroughGet("/exec/status"),
+      handler: passthroughPost("/exec/status"),
     },
   ]);
 }
