@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { blenderGet, blenderPost, BlenderBridgeError } from "./blender-bridge.js";
+import { recordExposed, toolAllowed } from "./profiles.js";
 import type { ToolResult } from "./types.js";
 
 export type ToolHandler<TArgs> = (args: TArgs) => Promise<ToolResult>;
@@ -63,12 +64,15 @@ export interface ToolDef<Shape extends z.ZodRawShape> {
   handler: (args: z.infer<z.ZodObject<Shape>>) => Promise<ToolResult>;
 }
 
-/** Register an array of ToolDef on an McpServer. */
+/** Register an array of ToolDef on an McpServer, filtered by the
+ * active tool profile (Phase 4; "complete" keeps every tool). */
 export function registerTools<Shape extends z.ZodRawShape>(
   server: McpServer,
   tools: ToolDef<Shape>[],
 ): void {
-  for (const t of tools) {
+  const kept = tools.filter((t) => toolAllowed(t.name));
+  recordExposed(kept.map((t) => t.name));
+  for (const t of kept) {
     // The SDK's tool() callback inference is too strict for our generic helper;
     // we already produce a fully-compatible CallToolResult shape from `safe()`,
     // so we cast the callback to the SDK's expected signature.

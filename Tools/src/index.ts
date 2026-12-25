@@ -64,6 +64,8 @@ import {
 } from "./tools/export.js";
 import { registerExecTools } from "./tools/exec.js";
 import { registerVisionTools } from "./tools/vision.js";
+import { registerBatchTools } from "./tools/batch.js";
+import { activeProfile, exposedTools } from "./profiles.js";
 import { registerPostprocTools } from "./tools/postproc.js";
 import { registerParametricTools } from "./tools/parametric.js";
 import { registerGenerateTools } from "./tools/generate.js";
@@ -129,6 +131,12 @@ export function buildServer(): McpServer {
   registerParametricTools(server);
   registerGenerateTools(server);
 
+  // Phase 4 — batch operations (profile-filtered like every tool)
+  registerBatchTools(server);
+
+  console.error(
+    `[blender-agent] tool profile "${activeProfile()}": ${exposedTools().length} tools exposed.`,
+  );
   return server;
 }
 
