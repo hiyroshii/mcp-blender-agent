@@ -9,6 +9,38 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 11: long operations and color management
+
+- **Configurable handler timeouts.** The main-thread budgets
+  were hardcoded per route (30 s default; 300/900 s for heavy
+  routes). Two environment knobs now retune them without code
+  edits: `BLENDER_AGENT_DEFAULT_TIMEOUT_S` (default budget) and
+  `BLENDER_AGENT_LONG_TIMEOUT_S` (budget for every route declared
+  heavy). Invalid values are ignored with a warning. The
+  effective budgets are reported on `/server/status` as
+  `timeouts`. A timeout still abandons the WAIT, not the
+  operation — a blocking bpy call cannot be cancelled from
+  another thread — and the 504 message now says exactly that.
+- **`GET /server/operation`** — what is running on the main
+  thread (method, path, start, elapsed, budget), answered by the
+  HTTP thread so it responds WHILE a long render occupies the
+  main thread instead of queueing behind it.
+- **`render_get_color_management`** — current display device,
+  view transform, look, exposure, gamma, film transparency and
+  engine, plus the view transforms and looks this Blender
+  actually accepts. Those enums are dynamic (OCIO): the static
+  RNA items carry only a placeholder, so discovery
+  trial-assigns candidates on a throwaway scene and keeps what
+  the running Blender accepts — look validity depends on the
+  active view transform, and is discovered per transform.
+- **`render_set_view_transform` hardened** — view transform and
+  look are validated against the discovered sets BEFORE anything
+  is applied, with the valid options listed on error (an unknown
+  look used to be silently swallowed); exposure/gamma must be
+  finite numbers; optional `filmTransparent` joins the setter.
+  Suite: 301/8/2 on Blender 5.3.1, 298/11/2 on 4.2.9 (311) —
+  the remaining failures are the known environment set on both.
+
 ### Fixed — Phase 10: Blender 5.x compatibility (layered actions)
 
 - **`animation_inspect` works on Blender 4.4+.** The route read
