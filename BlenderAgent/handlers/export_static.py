@@ -165,10 +165,76 @@ def export_fbx_collection_batch(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Phase 12 presets: named bundles of exporter parameters for the
+# asset classes the studio produces. Every preset excludes cameras
+# and lights (helpers the asset does not need). Preset values are
+# defaults — any explicit body parameter overrides them.
+_GLTF_PRESETS: dict[str, dict[str, Any]] = {
+    "static": {
+        "export_animations": False, "export_skins": False,
+        "export_morph": False, "export_apply": True,
+        "export_cameras": False, "export_lights": False,
+    },
+    "articulated": {
+        "export_animations": True, "export_animation_mode": "ACTIONS",
+        "export_skins": False, "export_morph": True,
+        "export_apply": True, "export_cameras": False, "export_lights": False,
+    },
+    "rigged_character": {
+        "export_animations": True, "export_animation_mode": "ACTIONS",
+        "export_skins": True, "export_morph": True,
+        "export_apply": True, "export_cameras": False, "export_lights": False,
+    },
+    "animated": {
+        "export_animations": True, "export_animation_mode": "SCENE",
+        "export_skins": True, "export_morph": True,
+        "export_morph_animation": True, "export_apply": True,
+        "export_cameras": False, "export_lights": False,
+    },
+    "pbr_baked": {
+        "export_animations": False, "export_skins": False,
+        "export_morph": True, "export_apply": True,
+        "export_cameras": False, "export_lights": False,
+    },
+}
+
+
+def _gltf_supported_params() -> set[str]:
+    """The exporter parameters THIS Blender actually offers."""
+    import bpy  # type: ignore
+
+    props = bpy.ops.export_scene.gltf.get_rna_type().properties
+    return {p.identifier for p in props}
+
+
+def _gltf_animation_modes() -> list[str]:
+    import bpy  # type: ignore
+
+    props = bpy.ops.export_scene.gltf.get_rna_type().properties
+    for prop in props:
+        if prop.identifier == "export_animation_mode":
+            return [item.identifier for item in prop.enum_items]
+    return []
+
+
 @handler("POST", "/export/gltf")
 def export_gltf(body: dict[str, Any]) -> dict[str, Any]:
-    """Export selection as glTF 2.0 (.glb or .gltf)."""
+    """Export selection as glTF 2.0 (.glb or .gltf).
+
+    Phase 12: presets for the studio's asset classes, explicit
+    animation/skin/morph controls validated against the running
+    exporter's real parameter set, and a structural validation of
+    the produced file in the response — export success alone does
+    not prove anything survived.
+
+    DEFAULT CHANGE (deliberate): with no preset and no explicit
+    exportAnimations, animations are now exported (the exporter's
+    own default). The previous handler default of False silently
+    stripped every animation from battery 4.3's grimoire GLB.
+    """
     import bpy  # type: ignore
+
+    from .gltf_validate import validate_gltf_file
 
     filepath = body.get("filepath")
     if not filepath:
@@ -176,25 +242,75 @@ def export_gltf(body: dict[str, Any]) -> dict[str, Any]:
     object_names = body.get("objectNames", [])
     if not isinstance(object_names, list) or not object_names:
         raise InvalidInputError("objectNames must be a non-empty list")
-    _ensure_dir(filepath)
-    _select_objects(object_names)
 
-    params = {
+    preset_name = body.get("preset")
+    if preset_name is not None and preset_name not in _GLTF_PRESETS:
+        raise InvalidInputError(
+            f"Unknown preset {preset_name!r}. Available: {sorted(_GLTF_PRESETS)}"
+        )
+    supported = _gltf_supported_params()
+
+    params: dict[str, Any] = {
         "filepath": filepath,
         "use_selection": True,
         "export_format": body.get("exportFormat", "GLB"),
-        "export_apply": bool(body.get("exportApply", True)),
-        "export_animations": bool(body.get("exportAnimations", False)),
         "export_yup": bool(body.get("exportYup", True)),
         "export_extras": bool(body.get("exportExtras", False)),
     }
+    if preset_name is not None:
+        params.update(_GLTF_PRESETS[preset_name])
+    # Explicit controls override the preset (and the defaults).
+    explicit: dict[str, Any] = {}
+    if "exportAnimations" in body:
+        explicit["export_animations"] = bool(body["exportAnimations"])
+    if "exportSkins" in body:
+        explicit["export_skins"] = bool(body["exportSkins"])
+    if "exportMorph" in body:
+        explicit["export_morph"] = bool(body["exportMorph"])
+    if "exportApply" in body:
+        explicit["export_apply"] = bool(body["exportApply"])
+    if "exportAnimationMode" in body:
+        modes = _gltf_animation_modes()
+        mode = str(body["exportAnimationMode"])
+        if modes and mode not in modes:
+            raise InvalidInputError(
+                f"Unknown exportAnimationMode {mode!r}. Available: {modes}"
+            )
+        explicit["export_animation_mode"] = mode
+    params.update(explicit)
+    if preset_name is None and "exportAnimations" not in body:
+        params["export_animations"] = True
+    # Preset internals are filtered to what this exporter offers
+    # (versions differ); explicit requests fail loudly instead.
+    for key in list(params):
+        if key not in supported and key not in ("filepath", "use_selection"):
+            if key in explicit:
+                raise InvalidInputError(
+                    f"Exporter on this Blender does not offer {key!r}"
+                )
+            del params[key]
+
+    _ensure_dir(filepath)
+    _select_objects(object_names)
     try:
         bpy.ops.export_scene.gltf(**params)
     except Exception as exc:  # noqa: BLE001
         raise ExportFailedError(f"glTF export failed: {exc}") from exc
 
+    validation = validate_gltf_file(
+        filepath,
+        expect_animations=params.get("export_animations"),
+        expect_skins=params.get("export_skins"),
+    )
     return {
         "ok": True,
-        "data": {"filepath": os.path.abspath(filepath), "objectCount": len(object_names)},
+        "data": {
+            "filepath": os.path.abspath(filepath),
+            "objectCount": len(object_names),
+            "preset": preset_name,
+            "exportAnimations": params.get("export_animations"),
+            "animationMode": params.get("export_animation_mode"),
+            "validation": validation,
+        },
         "refs": {"filepath": os.path.abspath(filepath)},
     }

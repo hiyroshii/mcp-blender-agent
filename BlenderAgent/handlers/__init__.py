@@ -13,6 +13,7 @@ from . import collision  # noqa: F401
 from . import uv  # noqa: F401
 from . import material  # noqa: F401
 from . import export_static  # noqa: F401
+from . import gltf_validate  # noqa: F401
 from . import file_io  # noqa: F401
 
 # Sprint 2 — Modifiers, mesh edit, armature, bones, sculpt, shape keys, animation
