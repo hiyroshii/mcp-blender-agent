@@ -40,6 +40,135 @@ def _set_socket(node: Any, names: list[str], value: Any) -> bool:
     return False
 
 
+def _find_principled_nodes(mat: Any) -> list[Any]:
+    if not mat.use_nodes or mat.node_tree is None:
+        return []
+    return [n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"]
+
+
+@handler("POST", "/material/inspect")
+def material_inspect(body: dict[str, Any]) -> dict[str, Any]:
+    """Inspect a material (Phase 7): users, shading settings and the
+    Principled inputs discovered at runtime.
+
+    Body: {materialName}
+    `users` matters: editing a shared material changes every object
+    that uses it — the count is reported so the caller can decide.
+    """
+    from .shader_node import describe_socket
+
+    mat = get_material(body.get("materialName"))
+    data: dict[str, Any] = {
+        "materialName": mat.name,
+        "users": mat.users,
+        "useNodes": bool(mat.use_nodes),
+        "surfaceRenderMethod": getattr(mat, "surface_render_method", None),
+        "blendMethod": getattr(mat, "blend_method", None),
+        "useTransparencyOverlap": getattr(mat, "use_transparency_overlap", None),
+        "principled": None,
+        "nodes": [],
+    }
+    if mat.use_nodes and mat.node_tree is not None:
+        data["nodes"] = [
+            {"name": n.name, "type": n.bl_idname} for n in mat.node_tree.nodes
+        ]
+        principled = _find_principled_nodes(mat)
+        if principled:
+            node = principled[0]
+            data["principled"] = {
+                "nodeName": node.name,
+                "inputs": [describe_socket(s, True) for s in node.inputs],
+            }
+    warnings: list[str] = []
+    if mat.users > 1:
+        warnings.append(
+            f"Material is shared by {mat.users} object(s)/slot(s); edits affect all of them."
+        )
+    return {"ok": True, "data": data, "refs": {"materialName": mat.name}, "warnings": warnings}
+
+
+@handler("POST", "/material/set_principled_inputs")
+def material_set_principled_inputs(body: dict[str, Any]) -> dict[str, Any]:
+    """Set any Principled inputs by exact socket name in one call (Phase 7).
+
+    Body: {materialName, inputs: {socketName: value, ...}}
+    Socket names are validated against the node's real inputs
+    (discovered at runtime) BEFORE anything is applied — an unknown
+    name or a wrongly shaped value rejects the whole call with the
+    available socket list, so a batch never half-applies.
+    """
+    import math
+
+    from .shader_node import serialize_socket_value
+
+    mat = get_material(body.get("materialName"))
+    inputs = body.get("inputs")
+    if not isinstance(inputs, dict) or not inputs:
+        raise InvalidInputError("inputs must be a non-empty object of {socketName: value}")
+    principled = _find_principled_nodes(mat)
+    if not principled:
+        raise InvalidInputError(f"material {mat.name!r} has no Principled BSDF node")
+    node = principled[0]
+
+    available = {s.name: s for s in node.inputs}
+    unknown = [name for name in inputs if name not in available]
+    if unknown:
+        raise InvalidInputError(
+            f"Unknown Principled socket(s) {unknown}. Available: {sorted(available)}"
+        )
+
+    def _check(name: str, value: Any) -> Any:
+        socket = available[name]
+        socket_type = getattr(socket, "type", "")
+        if socket_type == "VALUE":
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+                raise InvalidInputError(f"Socket {name!r} expects a finite number (got {value!r})")
+            return float(value)
+        if socket_type in ("RGBA", "VECTOR"):
+            expected = 4 if socket_type == "RGBA" else 3
+            allowed_lengths = (3, 4) if socket_type == "RGBA" else (3,)
+            if (
+                not isinstance(value, (list, tuple))
+                or len(value) not in allowed_lengths
+                or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) for v in value)
+            ):
+                raise InvalidInputError(
+                    f"Socket {name!r} expects {expected} finite numbers (got {value!r})"
+                )
+            values = [float(v) for v in value]
+            if socket_type == "RGBA" and len(values) == 3:
+                values.append(1.0)
+            return values
+        raise InvalidInputError(
+            f"Socket {name!r} has type {socket_type} and cannot be set by value "
+            "(it is driven by a link or a node property)"
+        )
+
+    checked = {name: _check(name, value) for name, value in inputs.items()}
+    with composite_undo(f"material_set_principled_inputs:{mat.name}"):
+        for name, value in checked.items():
+            available[name].default_value = value
+    applied = {
+        name: serialize_socket_value(available[name]) for name in checked
+    }
+    warnings: list[str] = []
+    if mat.users > 1:
+        warnings.append(
+            f"Material is shared by {mat.users} object(s)/slot(s); the change affects all of them."
+        )
+    return {
+        "ok": True,
+        "data": {
+            "materialName": mat.name,
+            "nodeName": node.name,
+            "applied": applied,
+            "users": mat.users,
+        },
+        "refs": {"materialName": mat.name},
+        "warnings": warnings,
+    }
+
+
 @handler("POST", "/material/set_principled")
 def material_set_principled(body: dict[str, Any]) -> dict[str, Any]:
     """Set common Principled BSDF inputs in one call (S6-09).
