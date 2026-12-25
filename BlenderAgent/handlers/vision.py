@@ -19,7 +19,9 @@ import os
 import tempfile
 from typing import Any, Iterable, List, Optional, Tuple
 
+from ..environment import eevee_safe
 from ..helpers import (
+    BlenderAgentError,
     InvalidInputError,
     get_object,
     get_scene,
@@ -181,6 +183,13 @@ def _set_fast_engine(scene: Any, engine_override: Optional[str], samples: int) -
         except (TypeError, ValueError):
             continue
     eng = scene.render.engine
+    if eng in _EEVEE_ENGINES and not eevee_safe():
+        raise BlenderAgentError(
+            "This vision tool would render with EEVEE, which aborts the "
+            "process in background mode without EGL. Pass engine='CYCLES' "
+            "to render with Cycles here, or use vision_render_preview.",
+            error_code="EEVEE_UNSAFE_ENVIRONMENT",
+        )
     if eng in _EEVEE_ENGINES and hasattr(scene, "eevee"):
         try:
             scene.eevee.taa_render_samples = max(1, samples)
