@@ -117,6 +117,63 @@ def modifier_list(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@handler("POST", "/modifier/inspect")
+def modifier_inspect(body: dict[str, Any]) -> dict[str, Any]:
+    """Phase 5: full modifier stack + evaluated result for an object.
+
+    Returns each modifier's scalar RNA properties (type, visibility,
+    levels, widths, ...) and the depsgraph-evaluated mesh counts, so
+    an agent can verify what the stack actually produces.
+    """
+    import bpy  # type: ignore
+
+    obj = get_object(body.get("objectName"))
+    stack: list[dict[str, Any]] = []
+    for mod in obj.modifiers:
+        props: dict[str, Any] = {}
+        for prop in mod.bl_rna.properties:
+            if prop.identifier in {"rna_type", "name", "type"} or prop.type in {
+                "POINTER", "COLLECTION",
+            }:
+                continue
+            try:
+                value = getattr(mod, prop.identifier)
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(value, (bool, int, float, str)):
+                props[prop.identifier] = value
+            elif prop.type == "ENUM" and isinstance(value, str):
+                props[prop.identifier] = value
+        stack.append({
+            "name": mod.name,
+            "type": mod.type,
+            "showViewport": bool(mod.show_viewport),
+            "showRender": bool(mod.show_render),
+            "properties": props,
+        })
+
+    evaluated: dict[str, Any] | None = None
+    if obj.type in {"MESH", "CURVE", "FONT"}:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        eval_obj = obj.evaluated_get(depsgraph)
+        mesh = eval_obj.to_mesh()
+        try:
+            evaluated = {
+                "vertices": len(mesh.vertices),
+                "edges": len(mesh.edges),
+                "faces": len(mesh.polygons),
+                "dimensions": list(eval_obj.dimensions),
+            }
+        finally:
+            eval_obj.to_mesh_clear()
+
+    return {
+        "ok": True,
+        "data": {"objectName": obj.name, "modifiers": stack, "evaluated": evaluated},
+        "refs": {"objectName": obj.name},
+    }
+
+
 @handler("POST", "/modifier/reorder")
 def modifier_reorder(body: dict[str, Any]) -> dict[str, Any]:
     import bpy  # type: ignore

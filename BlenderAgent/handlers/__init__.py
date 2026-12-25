@@ -18,6 +18,8 @@ from . import file_io  # noqa: F401
 # Sprint 2 — Modifiers, mesh edit, armature, bones, sculpt, shape keys, animation
 from . import modifier  # noqa: F401
 from . import mesh_edit  # noqa: F401
+from . import mesh_analysis  # noqa: F401  (Phase 5)
+from . import curve_text  # noqa: F401  (Phase 5)
 from . import armature  # noqa: F401
 from . import bone  # noqa: F401
 from . import constraint  # noqa: F401
