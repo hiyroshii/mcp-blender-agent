@@ -9,6 +9,29 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 6: parenting, origins/pivots, hierarchy
+
+- **`object_set_parent` / `object_clear_parent`** — parenting that
+  keeps the world transform by default, with cycle rejection. The
+  keep-world math sets `matrix_parent_inverse` to identity and the
+  basis to `P^-1 · W`; the commonly circulated `mpi = P^-1 · W`
+  recipe applies the basis twice and moves the object (verified
+  empirically against Blender 4.2 and documented in the handler).
+- **`object_set_origin`** — moves an object's origin to an explicit
+  world point, the world origin, its bounds center or its geometry
+  center, via the matrix identity `v' = M'^-1 · M · v`, so geometry
+  stays exactly in place. This replaces the ~92-call manual "pivot
+  dance" the grimoire battery needed per cover assembly. Parented
+  objects raise a clear error (clear the parent first).
+- **`object_create_pivot`** — an EMPTY at a world point with objects
+  parented to it in one call: the hinge pattern for covers/doors.
+- **`object_align_origins`** — many origins onto one shared pivot.
+- **`object_hierarchy`** — read-only tree with local transforms and
+  world origins for validating chains before animating.
+- Covered by `Tools/test/tools/phase6.test.ts` (9 tests), including
+  the full hinge scenario: origin on the hinge, geometry unmoved,
+  rotation swinging around the hinge, pivot-following children.
+
 ### Added — Phase 5: primitives, mesh inspection/editing, curves & text, modifier inspection
 
 - **Primitive parametrization fixed** — `object_create` no longer
