@@ -9,6 +9,31 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 9: frame control, datablock keyframes, animation inspection
+
+Closes battery 4.3's three animation gaps:
+
+- **`scene_set_frame`** — sets the current frame (evaluating the
+  scene) and optionally reports evaluated world bounding boxes at
+  that frame: arbitrary-frame inspection of articulated assemblies
+  without the one-frame-render workaround. The pre-existing
+  `scene_set_frame_range` route, which had no MCP tool, is now
+  registered as well.
+- **`keyframe_datablock`** — keyframes properties on non-object
+  datablocks (light energy, camera data, material/world props) with
+  the data path resolved and validated BEFORE keying.
+- **`keyframe_material_node_input`** — keyframes shader node inputs
+  (e.g. Emission Strength), routing to the node tree's own
+  animation data, which is where Blender puts those keys (probed on
+  4.2); the result names the tree action.
+- **`animation_inspect`** — scene-level map: frame state, every
+  animated owner (objects, object data, material node trees) with
+  action/fcurve count/keyframe span/NLA, and every action in the
+  file. The `animation_` prefix joined the animation profile.
+- Covered by `Tools/test/tools/phase9.test.ts` (5 tests): the
+  hinged cover evaluated mid-swing at frame 15, light-energy keys,
+  node-input keys, and the full scene map.
+
 ### Added — Phase 8: rigging weights and deformation validation
 
 Closes the battery-4.2 gap (parenting to an armature created the
