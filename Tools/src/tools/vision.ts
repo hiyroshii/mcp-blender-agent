@@ -9,7 +9,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { passthroughPost, registerTools } from "../tool-helpers.js";
+import { passthroughImagePost, passthroughPost, registerTools } from "../tool-helpers.js";
 
 export function registerVisionTools(server: McpServer): void {
   registerTools(server, [
@@ -38,8 +38,11 @@ export function registerVisionTools(server: McpServer): void {
           "Skip the viewport path and always render. Default false.",
         ),
         sceneName: z.string().optional().describe("Scene name. Default active."),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
+        ),
       },
-      handler: passthroughPost("/vision/snapshot", { timeoutMs: 120_000 }),
+      handler: passthroughImagePost("/vision/snapshot", { timeoutMs: 120_000, defaultReturnImage: true }),
     },
     {
       name: "vision_render_preview",
@@ -60,8 +63,11 @@ export function registerVisionTools(server: McpServer): void {
           "Cycles samples. Default 32 (fast preview).",
         ),
         sceneName: z.string().optional().describe("Scene name. Default active."),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
+        ),
       },
-      handler: passthroughPost("/vision/render_preview", { timeoutMs: 300_000 }),
+      handler: passthroughImagePost("/vision/render_preview", { timeoutMs: 300_000, defaultReturnImage: true }),
     },
     {
       name: "vision_contact_sheet",
@@ -91,8 +97,11 @@ export function registerVisionTools(server: McpServer): void {
           "Optional render engine override. Default EEVEE for speed (BLENDER_EEVEE, BLENDER_EEVEE_NEXT, CYCLES).",
         ),
         sceneName: z.string().optional().describe("Scene to render. Default active."),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
+        ),
       },
-      handler: passthroughPost("/vision/contact_sheet", { timeoutMs: 300_000 }),
+      handler: passthroughImagePost("/vision/contact_sheet", { timeoutMs: 300_000, defaultReturnImage: true }),
     },
     {
       name: "vision_turntable",

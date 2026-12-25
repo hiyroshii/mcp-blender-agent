@@ -10,19 +10,27 @@ import type { ToolResult } from "./types.js";
 
 export type ToolHandler<TArgs> = (args: TArgs) => Promise<ToolResult>;
 
-type McpCallContent = { type: "text"; text: string };
+type McpCallContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
 type McpCallResult = {
   [x: string]: unknown;
   content: McpCallContent[];
   isError?: boolean;
 };
 
-/** Convert a ToolResult into the MCP content payload. */
+/** Convert a ToolResult into the MCP content payload. Image payloads
+ * become native MCP image blocks; they are stripped from the JSON text
+ * so the base64 is never duplicated in the response. */
 export function toMcpResult(result: ToolResult): McpCallResult {
-  return {
-    content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-    isError: !result.ok,
-  };
+  const { images, ...rest } = result;
+  const content: McpCallContent[] = [
+    { type: "text", text: JSON.stringify(rest, null, 2) },
+  ];
+  for (const img of images ?? []) {
+    content.push({ type: "image", data: img.data, mimeType: img.mimeType });
+  }
+  return { content, isError: !result.ok };
 }
 
 /** Catch BlenderBridgeError + unknown errors and return a structured ToolResult. */
@@ -95,5 +103,69 @@ export function passthroughGet<Shape extends z.ZodRawShape>(
   return async () => {
     const res = await blenderGet(path, opts?.timeoutMs);
     return res;
+  };
+}
+
+const IMAGE_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+
+/** Max bytes for a native image payload (env BLENDER_AGENT_MAX_IMAGE_BYTES). */
+function maxImageBytes(): number {
+  const raw = Number(process.env.BLENDER_AGENT_MAX_IMAGE_BYTES ?? "");
+  return Number.isFinite(raw) && raw > 0 ? raw : 2_000_000;
+}
+
+/**
+ * POST passthrough for image-producing tools (Phase 2 — native image
+ * return). When the caller passes `returnImage` (or the tool default
+ * enables it), the file the addon produced is read back by the bridge
+ * and attached as a native MCP image block. The file is still saved on
+ * disk exactly as before; `returnImage: false` gives the classic
+ * text-only result. Oversized or unreadable files degrade to a warning,
+ * never to a failed call.
+ */
+export function passthroughImagePost<Shape extends z.ZodRawShape>(
+  path: string,
+  opts?: { timeoutMs?: number; defaultReturnImage?: boolean },
+): (args: z.infer<z.ZodObject<Shape>>) => Promise<ToolResult> {
+  return async (args) => {
+    const { returnImage, ...forward } = args as Record<string, unknown>;
+    const res = await blenderPost(path, forward, opts?.timeoutMs);
+    const want = typeof returnImage === "boolean" ? returnImage : opts?.defaultReturnImage === true;
+    if (!want || !res.ok) return res;
+    const data = (res.data ?? {}) as Record<string, unknown>;
+    const filepath = typeof data.filepath === "string" ? data.filepath
+      : typeof data.outputPath === "string" ? data.outputPath : null;
+    if (!filepath) return res;
+    const ext = filepath.slice(filepath.lastIndexOf(".")).toLowerCase();
+    const mimeType = IMAGE_MIME[ext];
+    if (!mimeType) return res;
+    try {
+      const { readFile, stat } = await import("node:fs/promises");
+      const st = await stat(filepath);
+      if (st.size > maxImageBytes()) {
+        return {
+          ...res,
+          warnings: [
+            ...(res.warnings ?? []),
+            `Native image omitted: ${filepath} is ${st.size} bytes, over the ${maxImageBytes()} byte cap (BLENDER_AGENT_MAX_IMAGE_BYTES). Render smaller or raise the cap.`,
+          ],
+        };
+      }
+      const buf = await readFile(filepath);
+      return { ...res, images: [{ data: buf.toString("base64"), mimeType }] };
+    } catch (err) {
+      return {
+        ...res,
+        warnings: [
+          ...(res.warnings ?? []),
+          `Native image omitted: could not read ${filepath} (${(err as Error).message}).`,
+        ],
+      };
+    }
   };
 }

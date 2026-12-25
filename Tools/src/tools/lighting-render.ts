@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { passthroughPost, registerTools } from "../tool-helpers.js";
+import { passthroughImagePost, passthroughPost, registerTools } from "../tool-helpers.js";
 
 const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -201,8 +201,11 @@ export function registerRenderTools(server: McpServer): void {
         cyclesSamples: z.number().int().min(1).max(100000).optional().describe(
           "Optional Cycles samples override applied to the scene before rendering.",
         ),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
+        ),
       },
-      handler: passthroughPost("/render/render_still", { timeoutMs: 300_000 }),
+      handler: passthroughImagePost("/render/render_still", { timeoutMs: 300_000, defaultReturnImage: false }),
     },
     {
       name: "render_render_animation",
@@ -216,6 +219,9 @@ export function registerRenderTools(server: McpServer): void {
           .describe("File format (default PNG)."),
         cyclesSamples: z.number().int().min(1).max(100000).optional().describe(
           "Optional Cycles samples override applied to the scene before rendering.",
+        ),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
         ),
       },
       handler: passthroughPost("/render/render_animation", { timeoutMs: 900_000 }),
