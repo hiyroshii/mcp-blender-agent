@@ -19,6 +19,9 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Optional
 
+from . import security
+from .helpers import exec_python_allowed
+
 logger = logging.getLogger("BlenderAgent.server")
 
 # ----------------------------------------------------------------------------
@@ -162,6 +165,18 @@ class _RequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def _dispatch(self, method: str) -> None:
+        # Phase 1 hardening: internal token + Origin/Host defence run
+        # before any routing, so unauthenticated callers learn nothing.
+        try:
+            security.check_request(self.headers)
+        except security.SecurityError as exc:
+            self._send_json(exc.status, {
+                "ok": False,
+                "errorCode": exc.error_code,
+                "message": str(exc),
+            })
+            return
+
         key = (method, self.path)
         fn = _handlers.get(key)
         if fn is None:
@@ -174,12 +189,29 @@ class _RequestHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", "0") or "0")
+            if length > security.max_body_bytes():
+                self._send_json(413, {
+                    "ok": False,
+                    "errorCode": "PAYLOAD_TOO_LARGE",
+                    "message": f"Request body exceeds {security.max_body_bytes()} bytes.",
+                })
+                return
             raw = self.rfile.read(length) if length > 0 else b""
             body: dict[str, Any] = json.loads(raw) if raw else {}
         except (ValueError, json.JSONDecodeError) as exc:
             self._send_json(400, {
                 "ok": False,
                 "errorCode": "INVALID_JSON",
+                "message": str(exc),
+            })
+            return
+
+        try:
+            security.guard_body_paths(body)
+        except security.PathNotAllowedError as exc:
+            self._send_json(403, {
+                "ok": False,
+                "errorCode": exc.error_code,
                 "message": str(exc),
             })
             return
@@ -279,6 +311,12 @@ def start() -> None:
 
     _import_handlers()
 
+    # Phase 1: ensure the internal token exists (creates the 0600
+    # token file on first run) before accepting any request.
+    security.get_token()
+    if not security.file_guard_enabled():
+        logger.warning("BLENDER_AGENT_FILE_GUARD=0 — file path guard disabled")
+
     port = _get_port()
     _shutdown_event.clear()
     _server = ThreadingHTTPServer(("127.0.0.1", port), _RequestHandler)
@@ -323,7 +361,8 @@ def _server_status(_body: dict[str, Any]) -> dict[str, Any]:
             "scene": bpy.context.scene.name if bpy.context.scene else None,
             "mode": "blender-agent",
             "addonVersion": "0.0.1",
-            "execPythonAllowed": os.environ.get("BLENDER_AGENT_ALLOW_EXEC") == "1",
+            "execPythonAllowed": exec_python_allowed(),
+            "internalAuth": True,
         },
         "refs": {
             "sceneName": bpy.context.scene.name if bpy.context.scene else "",
