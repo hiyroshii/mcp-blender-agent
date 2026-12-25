@@ -50,6 +50,8 @@ export type ToolResult<T = unknown> = {
 | `IMPORT_FAILED` | Import operator returned `{'CANCELLED'}` or raised. |
 | `INVALID_PARAMS` | Input failed Zod validation (registration wrapper, not your handler). |
 | `MAIN_THREAD_ERROR` | Exception raised inside the drain `fn`. Detail in `warnings`. |
+| `EEVEE_UNSAFE_ENVIRONMENT` | EEVEE render attempted where EEVEE would abort the process (background mode without EGL). Caller should set the scene engine to CYCLES or use `vision_render_preview`. Check `environment_capabilities` first. |
+| `VISION_UNSAFE_ENVIRONMENT` | Vision tool needs a GUI viewport or an EEVEE path that is unsafe in this environment. Caller should use `vision_render_preview` (Cycles) instead. |
 
 Add new codes here AND in [`.claude/rules/mcp-tools.md`](../../.claude/rules/mcp-tools.md). Keep both in sync.
 

@@ -5,12 +5,33 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from ..environment import eevee_safe, is_eevee_engine
 from ..helpers import (
+    BlenderAgentError,
     InvalidInputError,
     composite_undo,
     get_scene,
 )
 from ..server import handler
+
+
+def _assert_engine_safe(scene) -> None:
+    """Refuse EEVEE renders that would abort this process.
+
+    On a headless host without EGL, an EEVEE render does not fail politely —
+    the graphics stack aborts and the whole Blender session dies with it.
+    Cycles is never forced on the caller; the structured error tells the
+    agent to pick a safe engine explicitly.
+    """
+    engine = scene.render.engine
+    if is_eevee_engine(engine) and not eevee_safe():
+        raise BlenderAgentError(
+            f"Refusing to render with {engine}: this Blender is running in "
+            "background mode without EGL, where EEVEE aborts the process. "
+            "Set the scene engine to CYCLES (render_set_engine) or use "
+            "vision_render_preview, which renders with Cycles.",
+            error_code="EEVEE_UNSAFE_ENVIRONMENT",
+        )
 
 
 @handler("POST", "/render/set_engine")
@@ -72,6 +93,7 @@ def render_render_still(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepath")
     if not filepath:
         raise InvalidInputError("filepath is required")
+    _assert_engine_safe(scene)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
@@ -92,6 +114,7 @@ def render_render_animation(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepathPrefix")
     if not filepath:
         raise InvalidInputError("filepathPrefix is required")
+    _assert_engine_safe(scene)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
