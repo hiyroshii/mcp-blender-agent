@@ -69,6 +69,113 @@ def bake_setup_target_image(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _active_image_node(obj) -> tuple[Any, Any] | tuple[None, None]:
+    """(material, image-node) of the object's ACTIVE material slot's
+    active image texture node — where a bake will land."""
+    slot = obj.active_material_index
+    if slot < 0 or slot >= len(obj.material_slots):
+        return None, None
+    mat = obj.material_slots[slot].material
+    if mat is None or not mat.use_nodes or mat.node_tree is None:
+        return mat, None
+    active = mat.node_tree.nodes.active
+    if active is not None and active.bl_idname == "ShaderNodeTexImage" and active.image:
+        return mat, active
+    return mat, None
+
+
+def _pixel_stats(img) -> dict[str, Any] | None:
+    """Sampled pixel statistics (Phase 7): mean + non-black fraction
+    over at most ~8192 sampled pixels — cheap on big images."""
+    if img is None or not img.has_data:
+        return None
+    pixels = img.pixels
+    total = len(pixels)
+    if total == 0:
+        return None
+    step = max(4, (total // 4 // 8192) * 4)  # keep RGBA groups aligned
+    samples = 0
+    total_value = 0.0
+    non_black = 0
+    for i in range(0, total - 3, step):
+        r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+        total_value += (r + g + b) / 3.0
+        if r > 1e-4 or g > 1e-4 or b > 1e-4:
+            non_black += 1
+        samples += 1
+    if samples == 0:
+        return None
+    return {
+        "mean": total_value / samples,
+        "nonBlackFraction": non_black / samples,
+        "samples": samples,
+    }
+
+
+@handler("POST", "/bake/validate")
+def bake_validate(body: dict[str, Any]) -> dict[str, Any]:
+    """Preflight a bake without running it (Phase 7).
+
+    Body: {objectName}
+    Reports each requirement separately — mesh, UV layer, material,
+    active target image — so a failure says exactly what to fix
+    (usually: run bake_setup_target_image first).
+    """
+    obj = get_object(body.get("objectName"))
+    checks: list[dict[str, Any]] = []
+
+    is_mesh = obj.type == "MESH"
+    checks.append({
+        "name": "isMesh", "ok": is_mesh,
+        "detail": obj.type if not is_mesh else "MESH",
+    })
+
+    uv_layers: list[str] = []
+    active_uv = None
+    if is_mesh:
+        uv_layers = [layer.name for layer in obj.data.uv_layers]
+        active = obj.data.uv_layers.active
+        active_uv = active.name if active else None
+    checks.append({
+        "name": "hasUVLayer", "ok": len(uv_layers) > 0,
+        "detail": f"layers={uv_layers} active={active_uv}",
+    })
+
+    mat, node = _active_image_node(obj)
+    checks.append({
+        "name": "hasMaterial", "ok": mat is not None,
+        "detail": mat.name if mat else "no material in the active slot",
+    })
+    image_info = None
+    if node is not None:
+        image_info = {
+            "nodeName": node.name,
+            "imageName": node.image.name,
+            "size": [int(node.image.size[0]), int(node.image.size[1])],
+            "colorspace": node.image.colorspace_settings.name,
+        }
+    checks.append({
+        "name": "hasActiveImageNode", "ok": node is not None,
+        "detail": image_info or "no active Image Texture node in the active material",
+    })
+
+    import bpy  # type: ignore
+
+    ready = all(c["ok"] for c in checks)
+    return {
+        "ok": True,
+        "data": {
+            "objectName": obj.name,
+            "ready": ready,
+            "checks": checks,
+            "engine": bpy.context.scene.render.engine,
+            "engineNote": "bake_run switches the engine to CYCLES",
+            "targetImage": image_info,
+        },
+        "refs": {"objectName": obj.name},
+    }
+
+
 @handler("POST", "/bake/run", timeout=900.0)
 def bake_run(body: dict[str, Any]) -> dict[str, Any]:
     """Run `bpy.ops.object.bake` with full parameter passthrough.
@@ -89,6 +196,14 @@ def bake_run(body: dict[str, Any]) -> dict[str, Any]:
     use_clear = bool(body.get("useClear", True))
     samples = body.get("samples")
 
+    # Phase 7: optional verification — sampled pixel statistics of
+    # the target image before/after, so the caller can confirm the
+    # bake actually changed the image instead of trusting `ok`.
+    verify = bool(body.get("verify", False))
+    _, target_node = _active_image_node(obj)
+    target_image = target_node.image if target_node is not None else None
+    stats_before = _pixel_stats(target_image) if verify else None
+
     scene = bpy.context.scene
     with composite_undo(f"bake_run:{obj.name}/{bake_type}"):
         if scene.render.engine != "CYCLES":
@@ -105,14 +220,43 @@ def bake_run(body: dict[str, Any]) -> dict[str, Any]:
                 use_clear=use_clear,
             )
 
+    data: dict[str, Any] = {
+        "objectName": obj.name,
+        "bakeType": bake_type,
+        "samples": scene.cycles.samples,
+    }
+    warnings: list[str] = []
+    if verify:
+        stats_after = _pixel_stats(target_image)
+        changed = None
+        if stats_before is not None and stats_after is not None:
+            changed = (
+                abs(stats_after["mean"] - stats_before["mean"]) > 1e-6
+                or abs(stats_after["nonBlackFraction"] - stats_before["nonBlackFraction"]) > 1e-6
+            )
+        elif stats_after is not None:
+            changed = stats_after["nonBlackFraction"] > 0
+        data["verification"] = {
+            "targetImage": target_image.name if target_image else None,
+            "before": stats_before,
+            "after": stats_after,
+            "imageChanged": changed,
+        }
+        if changed is False:
+            warnings.append(
+                "Verification: the target image did not change — the bake may "
+                "have landed elsewhere or produced an empty result."
+            )
+        if target_image is None:
+            warnings.append(
+                "Verification requested but no active image node was found; "
+                "run bake_validate to diagnose."
+            )
     return {
         "ok": True,
-        "data": {
-            "objectName": obj.name,
-            "bakeType": bake_type,
-            "samples": scene.cycles.samples,
-        },
+        "data": data,
         "refs": {"objectName": obj.name},
+        "warnings": warnings,
     }
 
 
