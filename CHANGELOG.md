@@ -9,6 +9,37 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added — Phase 12: glTF audit, presets, validation, reimport
+
+- **Root cause found and fixed.** Battery 4.3's grimoire GLB
+  really contains zero animations (verified by parsing the
+  original file: 36 nodes, 36 meshes, 5 materials, no
+  `animations` key) — the export handler defaulted
+  `exportAnimations` to False while the exporter itself defaults
+  to True. The handler now defaults to exporting animations, and
+  the same scene re-exported with the animated preset yields 24
+  animations / 24 channels.
+- **Export presets** on `export_gltf`: `static`, `articulated`,
+  `rigged_character`, `animated`, `pbr_baked` — explicit
+  exporter-parameter bundles (all exclude cameras and lights);
+  explicit parameters override them, and everything is validated
+  against the running exporter's real parameter set.
+  `exportAnimationMode`, `exportSkins` and `exportMorph` are now
+  exposed; unknown presets/modes are structured errors.
+- **Every export self-validates**: the response carries the
+  structural report of the produced file, with expectation
+  warnings when what was asked for is not what landed.
+- **`export_validate_gltf`** — standalone structural validation
+  of a .glb/.gltf: counts (nodes, meshes, primitives, triangles,
+  materials, textures, images, animations, channels, skins,
+  joints, morph targets), hierarchy depth, reference integrity,
+  missing external resources, expectation warnings. Optional
+  `reimport` loads the file into a throwaway scene, compares
+  what Blender recovers against the file's declarations, and
+  removes every trace, preserving the working scene.
+  Suite: 308/8/2 on Blender 5.3.1, 305/11/2 on 4.2.9 (318) —
+  the remaining failures are the known environment set on both.
+
 ### Added — Phase 11: long operations and color management
 
 - **Configurable handler timeouts.** The main-thread budgets
