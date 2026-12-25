@@ -213,6 +213,62 @@ export function registerAnimationTools(server: McpServer): void {
       handler: passthroughPost("/keyframe/add"),
     },
     {
+      name: "scene_set_frame",
+      description:
+        "Set the current frame, evaluating the scene (Phase 9). With evaluateObjects, also returns each object's EVALUATED world bounding box at that frame — arbitrary-frame inspection without rendering one-frame animations. Pair with scene_set_frame_range for the range.",
+      inputSchema: {
+        frame: z.number().int().describe("Frame to go to."),
+        evaluateObjects: z.array(z.string()).optional().describe("Objects to report evaluated bounds for."),
+      },
+      handler: passthroughPost("/scene/set_frame"),
+    },
+    {
+      name: "scene_set_frame_range",
+      description:
+        "Set the scene's frame range and/or current frame (route existed without a tool; registered in Phase 9).",
+      inputSchema: {
+        sceneName: z.string().optional().describe("Scene. Omit for the active scene."),
+        frameStart: z.number().int().optional(),
+        frameEnd: z.number().int().optional(),
+        frameCurrent: z.number().int().optional(),
+      },
+      handler: passthroughPost("/scene/set_frame_range"),
+    },
+    {
+      name: "keyframe_datablock",
+      description:
+        "Keyframe a property on a non-object datablock (Phase 9): a light's energy, camera data, material or world properties. The data path is resolved before keying — an unresolvable path is rejected with the reason. For shader node inputs use keyframe_material_node_input.",
+      inputSchema: {
+        targetType: z.enum(["object_data", "material", "scene", "world"]).describe("Which datablock owns the property."),
+        objectName: z.string().optional().describe("For targetType object_data: the object whose data is keyed (e.g. the light object)."),
+        materialName: z.string().optional().describe("For targetType material."),
+        dataPath: z.string().describe("e.g. 'energy' for a light, 'lens' for camera data."),
+        frame: z.number().int().describe("Frame."),
+        arrayIndex: z.number().int().optional().describe("Array index (default -1 = all)."),
+      },
+      handler: passthroughPost("/keyframe/datablock"),
+    },
+    {
+      name: "keyframe_material_node_input",
+      description:
+        "Keyframe a shader node's input value on a material (Phase 9) — e.g. an Emission Strength powering a light pulse. Optionally set the value first. Note: the key lands on the node tree's own action, which the result names.",
+      inputSchema: {
+        materialName: z.string().describe("Material."),
+        nodeName: z.string().describe("Node name in the tree."),
+        socketName: z.string().describe("Input socket name."),
+        frame: z.number().int().describe("Frame."),
+        value: z.union([z.number(), z.array(z.number())]).optional().describe("Set the socket to this value before keying."),
+      },
+      handler: passthroughPost("/keyframe/material_node_input"),
+    },
+    {
+      name: "animation_inspect",
+      description:
+        "Scene-level animation map (Phase 9, read-only): frame state, every animated owner (objects, object data, material node trees) with action, fcurve count and keyframe span, plus every action in the file.",
+      inputSchema: {},
+      handler: passthroughPost("/animation/inspect"),
+    },
+    {
       name: "keyframe_bone_pose",
       description: "Insert keyframes for a pose bone's location/rotation/scale at a frame.",
       inputSchema: {

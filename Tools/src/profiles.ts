@@ -124,7 +124,7 @@ const CATEGORY_PREFIXES: Record<string, string[]> = {
     "parametric_", "socket_", "collision_", "asset_", "curve_", "text_",
   ],
   rendering: ["camera_", "light_", "world_", "render_", "compositor_", "vision_", "bake_", "postproc_", "image_"],
-  animation: ["action_", "nla_", "keyframe_", "fcurve_", "driver_", "anim_"],
+  animation: ["action_", "nla_", "keyframe_", "fcurve_", "driver_", "anim_", "animation_"],
   rigging: ["armature_", "bone_", "vertex_", "metahuman_"],
 };
 /** Tools belonging to two content categories at once. */
