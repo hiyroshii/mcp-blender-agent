@@ -36,6 +36,31 @@ def _require(body: dict[str, Any], key: str = "objectName"):
     return obj
 
 
+# Phase 6.1: numeric tolerance for world-matrix preservation checks.
+WORLD_TOLERANCE = 1e-4
+
+
+def _max_matrix_diff(a, b) -> float:
+    return max(abs(a[r][c] - b[r][c]) for r in range(4) for c in range(4))
+
+
+def _require_invertible(matrix, what: str) -> None:
+    """Reject singular transforms explicitly (Phase 6.1)."""
+    if abs(matrix.to_3x3().determinant()) < 1e-12:
+        raise InvalidInputError(
+            f"{what} is singular (zero scale on some axis) and cannot be inverted; "
+            "fix the scale before this operation."
+        )
+
+
+def _require_finite(values, what: str) -> None:
+    import math
+
+    for v in values:
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+            raise InvalidInputError(f"{what} must contain only finite numbers (got {v!r})")
+
+
 def _set_parent(obj, parent, keep_world: bool) -> None:
     import mathutils  # type: ignore
 
@@ -50,15 +75,37 @@ def _set_parent(obj, parent, keep_world: bool) -> None:
         node = node.parent
 
     world = obj.matrix_world.copy()
-    obj.parent = parent
-    obj.matrix_parent_inverse = mathutils.Matrix.Identity(4)
     if keep_world:
         # matrix_world = parent_mw · mpi · matrix_basis, so with mpi
         # at identity the basis must become P^-1 · W. (Setting mpi =
         # P^-1 · W instead — the recipe that circulates online —
         # applies the basis twice and moves the object; verified
         # empirically against Blender 4.2.)
-        obj.matrix_basis = parent.matrix_world.inverted() @ world
+        #
+        # Phase 6.1: simulate before committing. A basis is only
+        # location/rotation/scale, so when the combination induces
+        # shear (non-uniform parent scale + rotated child) the world
+        # transform CANNOT be represented exactly — reject instead
+        # of silently moving the object.
+        parent_world = parent.matrix_world.copy()
+        _require_invertible(parent_world, f"Parent {parent.name!r} world matrix")
+        candidate = parent_world.inverted() @ world
+        loc, quat, scale = candidate.decompose()
+        recomposed = parent_world @ mathutils.Matrix.LocRotScale(loc, quat, scale)
+        error = _max_matrix_diff(recomposed, world)
+        if error > WORLD_TOLERANCE:
+            raise InvalidInputError(
+                f"keepWorldTransform cannot preserve {obj.name!r} exactly under "
+                f"{parent.name!r}: the combination induces shear (world error "
+                f"{error:.4f} > {WORLD_TOLERANCE}). Parent to an unscaled or "
+                "uniformly scaled object, or apply the parent's scale first."
+            )
+        obj.parent = parent
+        obj.matrix_parent_inverse = mathutils.Matrix.Identity(4)
+        obj.matrix_basis = candidate
+    else:
+        obj.parent = parent
+        obj.matrix_parent_inverse = mathutils.Matrix.Identity(4)
 
 
 @handler("POST", "/object/set_parent")
@@ -115,7 +162,17 @@ def _set_origin_world(obj, target_world) -> None:
         )
     if not hasattr(obj.data, "transform"):
         raise InvalidInputError(f"Object {obj.name!r} of type {obj.type} has no transformable data")
+    # Phase 6.1 guards — reject rather than corrupt silently:
+    _require_finite(list(target_world), "target point")
+    users = getattr(obj.data, "users", 1)
+    if users > 1:
+        raise InvalidInputError(
+            f"Object {obj.name!r} shares its data with {users - 1} other object(s); "
+            "moving the origin would move their geometry too. Make the data "
+            "single-user first."
+        )
     current = obj.matrix_world.copy()
+    _require_invertible(current, f"Object {obj.name!r} world matrix")
     target = mathutils.Matrix(current)
     target.translation = mathutils.Vector(target_world)
     compensation = target.inverted() @ current
@@ -123,6 +180,72 @@ def _set_origin_world(obj, target_world) -> None:
     obj.matrix_world = target
     if hasattr(obj.data, "update"):
         obj.data.update()
+
+
+def _world_bbox(obj) -> list[float] | None:
+    """[minx, miny, minz, maxx, maxy, maxz] of the object's bound box in world."""
+    import mathutils  # type: ignore
+
+    try:
+        corners = [obj.matrix_world @ mathutils.Vector(c) for c in obj.bound_box]
+    except Exception:  # noqa: BLE001 — objects without bound_box (EMPTY)
+        return None
+    if not corners:
+        return None
+    return [
+        min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners),
+        max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners),
+    ]
+
+
+def _base_world_bbox(obj) -> list[float] | None:
+    """World bbox of the BASE geometry.
+
+    Phase 6.1: Object.bound_box cannot be trusted for this once
+    modifiers exist (with a MIRROR present it reported the mirrored
+    extent), so for meshes the bounds are computed from the actual
+    base vertices. Non-mesh data falls back to bound_box.
+    """
+    import mathutils  # type: ignore
+
+    if obj.type == "MESH":
+        if not obj.data.vertices:
+            return None
+        xs: list[float] = []
+        ys: list[float] = []
+        zs: list[float] = []
+        mw = obj.matrix_world
+        for v in obj.data.vertices:
+            w = mw @ v.co
+            xs.append(w.x)
+            ys.append(w.y)
+            zs.append(w.z)
+        return [min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)]
+    return _world_bbox(obj)
+
+
+def _evaluated_world_bbox(obj) -> list[float] | None:
+    """World bbox of the depsgraph-evaluated object (modifiers applied)."""
+    import bpy  # type: ignore
+    import mathutils  # type: ignore
+
+    if obj.type not in {"MESH", "CURVE", "FONT"}:
+        return None
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = obj.evaluated_get(depsgraph)
+    corners = [evaluated.matrix_world @ mathutils.Vector(c) for c in evaluated.bound_box]
+    if not corners:
+        return None
+    return [
+        min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners),
+        max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners),
+    ]
+
+
+def _bbox_preserved(before: list[float] | None, after: list[float] | None) -> bool | None:
+    if before is None or after is None:
+        return None
+    return all(abs(a - b) <= 1e-4 for a, b in zip(before, after))
 
 
 @handler("POST", "/object/set_origin")
@@ -161,8 +284,25 @@ def object_set_origin(body: dict[str, Any]) -> dict[str, Any]:
     else:
         raise InvalidInputError(f"Unknown mode {mode!r}")
 
+    # Phase 6.1: distinguish base-geometry preservation from
+    # evaluated-geometry preservation. Origin-dependent modifiers
+    # (MIRROR above all) legitimately re-evaluate around the new
+    # origin; the caller must SEE that instead of assuming both held.
+    base_before = _base_world_bbox(obj)
+    eval_before = _evaluated_world_bbox(obj)
     with composite_undo(f"object_set_origin:{obj.name}:{mode}"):
         _set_origin_world(obj, target)
+    import bpy  # type: ignore
+
+    bpy.context.view_layer.update()
+    base_preserved = _bbox_preserved(base_before, _base_world_bbox(obj))
+    eval_preserved = _bbox_preserved(eval_before, _evaluated_world_bbox(obj))
+    warnings: list[str] = []
+    if eval_preserved is False:
+        warnings.append(
+            "Evaluated geometry changed although the base geometry was preserved: "
+            "an origin-dependent modifier (e.g. MIRROR) re-evaluates around the new origin."
+        )
     origin = obj.matrix_world.translation
     return {
         "ok": True,
@@ -171,8 +311,11 @@ def object_set_origin(body: dict[str, Any]) -> dict[str, Any]:
             "mode": mode,
             "originWorld": [origin.x, origin.y, origin.z],
             "location": list(obj.location),
+            "baseGeometryPreserved": base_preserved,
+            "evaluatedGeometryPreserved": eval_preserved,
         },
         "refs": {"objectName": obj.name},
+        "warnings": warnings,
     }
 
 
@@ -191,6 +334,7 @@ def object_create_pivot(body: dict[str, Any]) -> dict[str, Any]:
     location = body.get("location")
     if not location or len(location) != 3:
         raise InvalidInputError("location [x, y, z] is required")
+    _require_finite(list(location), "location")
     keep = bool(body.get("keepWorldTransform", True))
     children = [get_object(n) for n in body.get("objectNames", [])]
     missing = [n for n, o in zip(body.get("objectNames", []), children) if o is None]
