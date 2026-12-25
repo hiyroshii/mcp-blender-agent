@@ -560,6 +560,78 @@ export function registerVertexGroupTools(server: McpServer): void {
       },
       handler: passthroughPost("/vertex_group/delete"),
     },
+    {
+      name: "vertex_group_inspect_weights",
+      description:
+        "Audit a mesh's skinning weights (Phase 8): per-group stats plus unweighted vertices, unnormalized sums, orphan groups (no matching deform bone) and bones without groups. Read-only — run before and after weight work.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        armatureName: z.string().optional().describe("Armature. Omit to use the mesh's Armature modifier."),
+        tolerance: z.number().positive().optional().describe("Normalization tolerance (default 0.001)."),
+      },
+      handler: passthroughPost("/vertex_group/inspect_weights"),
+    },
+    {
+      name: "vertex_group_set_weights",
+      description:
+        "Batch-assign skinning weights (Phase 8): entries of {vertexIndex, groupName, weight} with REPLACE/ADD/SUBTRACT. Everything is validated before anything applies (indices, groups, weights in [0,1]); duplicates keep the last value. Indices are positional at call time.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        mode: z.enum(["REPLACE", "ADD", "SUBTRACT"]).optional().describe("Default REPLACE."),
+        entries: z
+          .array(
+            z.object({
+              vertexIndex: z.number().int(),
+              groupName: z.string(),
+              weight: z.number().min(0).max(1),
+            }),
+          )
+          .min(1)
+          .describe("Weight entries."),
+      },
+      handler: passthroughPost("/vertex_group/set_weights"),
+    },
+    {
+      name: "vertex_group_normalize_all",
+      description:
+        "Normalize every vertex's weights to sum 1 (Phase 8), reporting the unnormalized count before and after.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        lockActive: z.boolean().optional().describe("Keep the active group unchanged (default false)."),
+      },
+      handler: passthroughPost("/vertex_group/normalize_all"),
+    },
+    {
+      name: "vertex_group_transfer_weights",
+      description:
+        "Transfer weights between meshes by nearest vertex (Phase 8, KDTree — deterministic, no operators). For imported meshes and retargeting rigs. Nearest-vertex is a starting point on very different topologies: validate with vertex_group_inspect_weights and armature_validate_deformation.",
+      inputSchema: {
+        sourceName: z.string().describe("Mesh with the weights."),
+        targetName: z.string().describe("Mesh receiving the weights."),
+        createGroups: z.boolean().optional().describe("Create missing groups on the target (default true)."),
+      },
+      handler: passthroughPost("/vertex_group/transfer_weights"),
+    },
+    {
+      name: "armature_validate_deformation",
+      description:
+        "Validate REAL deformation (Phase 8): pose each listed bone, read the evaluated mesh, and report displacement stats, vertices weighted >= 0.5 to the bone that did NOT move (disconnected influence), excessive displacement and NaNs. The original pose is always restored.",
+      inputSchema: {
+        objectName: z.string().describe("Skinned mesh object."),
+        armatureName: z.string().optional().describe("Armature. Omit to use the mesh's Armature modifier."),
+        poses: z
+          .array(
+            z.object({
+              boneName: z.string(),
+              rotationEuler: z.tuple([z.number(), z.number(), z.number()]),
+            }),
+          )
+          .min(1)
+          .describe("Bones to pose-test, one at a time from the saved pose."),
+        excessiveThreshold: z.number().positive().optional().describe("Displacement flagged as excessive (default 1.0)."),
+      },
+      handler: passthroughPost("/armature/validate_deformation"),
+    },
   ]);
 }
 
