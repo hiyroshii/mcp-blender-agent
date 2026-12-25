@@ -133,6 +133,13 @@ export function buildServer(): McpServer {
 }
 
 async function main(): Promise<void> {
+  // Phase 3: stdio is the default transport. Streamable HTTP is
+  // opt-in via BLENDER_AGENT_MCP_TRANSPORT=http (loopback + token).
+  if (process.env.BLENDER_AGENT_MCP_TRANSPORT === "http") {
+    const { startHttpTransport } = await import("./http-transport.js");
+    await startHttpTransport(buildServer);
+    return;
+  }
   const server = buildServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);
