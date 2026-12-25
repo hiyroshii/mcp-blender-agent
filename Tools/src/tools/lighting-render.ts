@@ -161,8 +161,18 @@ export function registerRenderTools(server: McpServer): void {
         look: z.string().optional().describe("Contrast look (e.g. 'AgX - Punchy', 'None')."),
         exposure: z.number().optional().describe("Stops of exposure."),
         gamma: z.number().optional().describe("Gamma."),
+        filmTransparent: z.boolean().optional().describe("Transparent background (film)."),
       },
       handler: passthroughPost("/render/set_view_transform"),
+    },
+    {
+      name: "render_get_color_management",
+      description:
+        "Read the scene's color management: display device, view transform, look, exposure, gamma, film transparency and engine — plus the view transforms and looks this Blender actually offers (discovered live, they vary by version/OCIO). Read-only.",
+      inputSchema: {
+        sceneName: z.string().optional().describe("Scene; default = active."),
+      },
+      handler: passthroughPost("/render/get_color_management"),
     },
     {
       name: "render_set_resolution",
