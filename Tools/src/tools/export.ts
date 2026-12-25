@@ -176,5 +176,17 @@ export function registerImportTools(server: McpServer): void {
       inputSchema: { filepath: z.string().describe("glTF filepath.") },
       handler: passthroughPost("/import/gltf"),
     },
+    {
+      name: "import_normalize",
+      description:
+        "Normalize an imported mesh in place: bake the object transform into the mesh, rotate the long axis to Z-up (up end detected from the cross-section profile), scale uniformly to targetHeight meters, center on X/Y and rest on z=0. Run this after importing raw assets (e.g. MakeHuman OBJ) and before rigging.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object to normalize."),
+        targetHeight: z.number().positive().optional().describe("Target height in meters. Default 1.75."),
+        groundOrigin: z.boolean().optional().describe("Rest the lowest vertex on z=0. Default true."),
+        smoothNormals: z.boolean().optional().describe("Switch polygons to smooth shading. Default true."),
+      },
+      handler: passthroughPost("/import/normalize"),
+    },
   ]);
 }
