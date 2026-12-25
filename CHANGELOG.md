@@ -9,6 +9,32 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Changed — Phase 13: hybrid Python mode, separated and double-locked
+
+- **New `hybrid` tool profile** (37 tools): the essential typed
+  set PLUS `exec_python`/`exec_status` — and nothing else. The
+  exec tools are exposed ONLY there now: **removed from
+  `complete` and `administrator`**, where they previously rode
+  as admin-only tools. Selecting the hybrid profile prints a
+  startup warning that states plainly what the mode is.
+- **Double opt-in.** The profile is only the first lock: the
+  addon must ALSO be started with
+  `BLENDER_AGENT_ALLOW_EXEC_PYTHON=1`, or every exec call is
+  refused with `EXEC_PYTHON_DISABLED`. Either lock alone does
+  nothing (both directions are test-pinned).
+- **Audit trail.** Every execution is logged in the addon with
+  the code's SHA-256 and byte size (never the code itself) and
+  the same fingerprint is returned in the response; rejected
+  attempts are logged too.
+- **Honest framing.** The tool description and a new README
+  section ("Hybrid Python mode") state that raw Python is not a
+  typed tool and not equivalent to one — no validation, no undo
+  discipline, no path guard, no sandbox — and that the typed
+  tools remain the recommended path. The token authentication
+  and every typed-tool protection are unchanged.
+  Suite: 313/8/2 on Blender 5.3.1, 310/11/2 on 4.2.9 (323) —
+  the remaining failures are the known environment set on both.
+
 ### Added — Phase 12: glTF audit, presets, validation, reimport
 
 - **Root cause found and fixed.** Battery 4.3's grimoire GLB

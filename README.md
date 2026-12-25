@@ -51,19 +51,49 @@ expose only what a workflow needs:
 
 | Profile | Tools | Contents |
 | --- | --- | --- |
-| `complete` (default) | 223 | Everything — unchanged behaviour. |
-| `administrator` | 223 | Everything, labelled for admin deployments. |
-| `essential` | 34 | Curated operate-and-render minimum. |
-| `modeling` | 107 | Modeling, materials, scene/object basics. |
-| `rendering` | 84 | Cameras, lights, render, vision + basics. |
-| `animation` | 71 | Actions, keyframes, drivers + basics. |
-| `rigging` | 85 | Armatures, bones, constraints + basics. |
+| `complete` (default) | 252 | Everything except the hybrid exec tools. |
+| `administrator` | 252 | The same, labelled for admin deployments. |
+| `essential` | 35 | Curated operate-and-render minimum. |
+| `modeling` | 125 | Modeling, materials, scene/object basics. |
+| `rendering` | 98 | Cameras, lights, render, vision + basics. |
+| `animation` | 83 | Actions, keyframes, drivers + basics. |
+| `rigging` | 99 | Armatures, bones, constraints + basics. |
+| `hybrid` | 37 | Essential set + the raw Python escape hatch (see Hybrid Python mode). |
 
-Admin-only tools (process lifecycle, `exec_python`, the generic
-`batch` runner, external generation) are never exposed outside
-`complete`/`administrator`. An unknown profile name aborts startup
-with the valid list. The server logs the active profile and the
-exposed count on startup.
+Admin-only tools (process lifecycle, the generic `batch` runner,
+external generation) are never exposed outside
+`complete`/`administrator`; the raw-Python tools are exposed ONLY
+in `hybrid`. An unknown profile name aborts startup with the
+valid list. The server logs the active profile and the exposed
+count on startup.
+
+## Hybrid Python mode
+
+The `hybrid` profile is the server's escape hatch: the essential
+typed tools **plus** `exec_python`, which runs arbitrary Python
+inside Blender. It exists for the rare job no typed tool covers —
+and it is deliberately treated as a different kind of thing, not
+as another tool:
+
+- **Separated.** Since Phase 13 the exec tools are exposed ONLY
+  in the `hybrid` profile — not in `complete`, not in
+  `administrator`, not in any content profile.
+- **Double opt-in.** Selecting the profile is not enough: the
+  addon must ALSO be started with
+  `BLENDER_AGENT_ALLOW_EXEC_PYTHON=1`, or every call is refused
+  with `EXEC_PYTHON_DISABLED`. Either lock alone does nothing.
+- **Not safe, not equivalent.** Code run this way bypasses the
+  typed tools' input validation, undo discipline, structured
+  errors and the file-path guard. There is no sandbox. It can
+  corrupt a scene or a file exactly as fast as it can help.
+  **The typed tools remain the recommended path**; hybrid mode is
+  for operators who accept that trade knowingly.
+- **What still protects you.** The internal token authentication
+  applies to exec calls like any other route, and the typed
+  tools keep all of their protections in every profile. Every
+  execution is audit-logged in the addon log with the code's
+  SHA-256 and byte size (never the code itself), and the same
+  fingerprint is returned in the response.
 
 ## Batch operations
 
