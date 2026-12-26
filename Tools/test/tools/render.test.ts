@@ -60,5 +60,7 @@ describe("render + camera + light + world (B9)", () => {
     expect(res.ok).toBe(true);
     expect(existsSync(filepath)).toBe(true);
     expect(statSync(filepath).size).toBeGreaterThan(100);
-  });
+    // Phase 14.1: first EEVEE render on software-GL hosts pays a
+    // ~2-minute shader compilation; the assertion set is unchanged.
+  }, 300_000);
 });

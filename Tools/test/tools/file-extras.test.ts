@@ -44,8 +44,13 @@ describe("file save/save_as/open/pack_all/unpack_all/append_data", () => {
     expect(unpack.ok).toBe(true);
   });
 
-  // Blender 5.x headless seems to crash on bpy.data.libraries.load — known issue.
-  // We only validate the input-validation paths until a fix lands.
+  // Skip justification VERIFIED in Phase 14.1 (2026-12-25): the
+  // append flow kills the Blender process on BOTH 4.2.9 and 5.3.1
+  // (fetch fails at /file/append_data; bpy.data.libraries.load
+  // under the headless served context). Upstream Blender headless
+  // issue, not a fork defect — the test stays skipped until a
+  // Blender version survives it; the scenario is re-probed each
+  // maintenance cycle.
   it.skip("appends Object from a sibling blend file (headless-unstable)", async () => {
     const source = join(workDir, "scene.blend");
     const current = join(workDir, "scratch.blend");

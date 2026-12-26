@@ -35,7 +35,9 @@ describe("render animation small frame range (B9)", () => {
     expect(res.data?.frameEnd).toBe(2);
     const files = readdirSync(workDir);
     expect(files.length).toBeGreaterThanOrEqual(2);
-  }, 120_000);
+    // Phase 14.1: raised from 120s — first EEVEE render on
+    // software-GL hosts pays a ~2-minute shader compilation.
+  }, 300_000);
 
   it("rejects render_animation without filepathPrefix", async () => {
     const res = await blenderPost("/render/render_animation", {});

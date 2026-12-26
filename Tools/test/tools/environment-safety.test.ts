@@ -37,8 +37,12 @@ describe("environment capabilities + render safety (fork)", () => {
   it("reports a consistent capability snapshot", () => {
     expect(typeof caps.background).toBe("boolean");
     expect(typeof caps.eglAvailable).toBe("boolean");
-    // The verdicts must follow from the raw probes.
-    expect(caps.eeveeSafe).toBe(!caps.background || caps.eglAvailable);
+    expect(typeof caps.displayAvailable).toBe("boolean");
+    // The verdicts must follow from the raw probes. Phase 14.1:
+    // eeveeSafe keys on a live display (the verified GLX route) —
+    // EGL presence alone proved insufficient (Blender 5.3.1 fails
+    // with EGL_BAD_MATCH on Mesa surfaceless despite libEGL).
+    expect(caps.eeveeSafe).toBe(!caps.background || caps.displayAvailable);
     expect(caps.viewportSafe).toBe(!caps.background);
   });
 
@@ -52,7 +56,10 @@ describe("environment capabilities + render safety (fork)", () => {
     } else {
       expect(res.ok).toBe(true);
     }
-  });
+    // Phase 14.1: when EEVEE is safe the success branch performs a
+    // real default-resolution render; on software-GL hosts the
+    // first render pays minutes of shader compilation.
+  }, 300_000);
 
   it("vision_snapshot is blocked on the EEVEE path exactly when unsafe", async () => {
     const out = join(tmpdir(), "fork-snapshot-test.png");

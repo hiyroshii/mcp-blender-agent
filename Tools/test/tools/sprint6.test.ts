@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -149,7 +149,15 @@ describe("Sprint 6 — gap-fix tools", () => {
   });
 
   it("generate_image_to_3d reports BACKEND_NOT_CONFIGURED", async () => {
+    // The handler validates the image BEFORE the backend check, so
+    // the reference file must really exist for this test to reach
+    // the behavior it pins (Phase 14.1: the file was never written,
+    // and the test failed on INVALID_INPUT instead).
     const ref = join(work, "ref.png");
+    writeFileSync(ref, Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    ));
     const r = await blenderPost("/generate/image_to_3d", { imagePath: ref });
     expect(r.ok).toBe(false);
     expect(r.errorCode).toBe("BACKEND_NOT_CONFIGURED");
