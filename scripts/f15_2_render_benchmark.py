@@ -114,6 +114,8 @@ def main():
     result = {
         "status": "ok",
         "version": bpy.app.version_string,
+        "background": bool(bpy.app.background),
+        "platform": sys.platform,
         "engine": engine,
         "resolution": [width, height],
         "seconds": {"first": timings[0], "subsequent": timings[1:]},
@@ -121,6 +123,10 @@ def main():
         "quality": {"rendered": True, "samples": scene.cycles.samples if engine.startswith("CYCLES") else scene.eevee.taa_render_samples},
     }
     print(json.dumps(result))
+    if "--quit-after" in options:
+        # GUI comparison runs must close their disposable Blender process
+        # after recording results; do not leave an extra window behind.
+        bpy.app.timers.register(lambda: bpy.ops.wm.quit_blender() and None, first_interval=0.5)
     return 0
 
 

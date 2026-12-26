@@ -97,6 +97,7 @@ describe("Sprint 6 — gap-fix tools", () => {
       step: 1,
       resolution: 128,
       samples: 4,
+      engine: "CYCLES",
       outputDir: join(work, "action"),
     });
     expect(r.ok).toBe(true);
@@ -108,7 +109,7 @@ describe("Sprint 6 — gap-fix tools", () => {
   it("vision_silhouette_compare returns IoU + heatmap", async () => {
     await blenderPost("/object/create", { type: "SPHERE", name: "SilSubj" });
     const ref = join(work, "ref.png");
-    await blenderPost("/vision/snapshot", { objectNames: ["SilSubj"], angle: "front", forceRender: true, resolution: 128, samples: 4, outputPath: ref });
+    await blenderPost("/vision/snapshot", { objectNames: ["SilSubj"], angle: "front", forceRender: true, resolution: 128, samples: 4, engine: "CYCLES", outputPath: ref });
     const out = join(work, "heat.png");
     const r = await blenderPost<{ iou: number; heatmap: string }>("/vision/silhouette_compare", {
       objectNames: ["SilSubj"],
@@ -116,6 +117,7 @@ describe("Sprint 6 — gap-fix tools", () => {
       outputPath: out,
       angle: "front",
       resolution: 128,
+      engine: "CYCLES",
     });
     expect(r.ok).toBe(true);
     expect(typeof r.data!.iou).toBe("number");

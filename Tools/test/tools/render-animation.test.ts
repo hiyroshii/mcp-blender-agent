@@ -12,7 +12,8 @@ describe("render animation small frame range (B9)", () => {
     await startBlender();
     workDir = mkdtempSync(join(tmpdir(), "blender-render-"));
     await blenderPost("/object/create", { type: "CUBE", name: "RenderCube" });
-    await blenderPost("/render/set_engine", { engine: "BLENDER_EEVEE" });
+    await blenderPost("/render/set_engine", { engine: "CYCLES" });
+    await blenderPost("/render/set_cycles_samples", { samples: 4 });
     await blenderPost("/render/set_resolution", { width: 64, height: 64, percentage: 100 });
     await blenderPost("/scene/set_frame_range", { frameStart: 1, frameEnd: 2 });
   }, 120_000);
