@@ -14,7 +14,7 @@ The point nobody discusses in Blender MCP demos: the problem isn't the AI. Most 
 
 You solve this outside the addon. Each operation becomes a **typed tool**: input validated, output structured as `{ ok, data, refs, nextSteps }` with IDs that chain into the next call. Composite mutations end with a single undo push. The agent stops improvising Python. Same input, same result. Ctrl+Z undoes the entire operation.
 
-~216 tools across 12 domains, a separate tool for each Blender operation: modeling, rigging, animation, materials, shader/geometry nodes, rendering, FBX/glTF/USD/Alembic export with every exporter parameter exposed. Runs on Blender 4.2 LTS+ (5.x recommended).
+250+ tools across 12 domains, a separate tool for each Blender operation: modeling, rigging, animation, materials, shader/geometry nodes, rendering, FBX/glTF/USD/Alembic export with every exporter parameter exposed. Runs on Blender 4.2 LTS+ (5.x recommended); this fork is validated on **4.2.9 LTS** (compatibility floor) and **5.3.1** (production).
 
 → Architecture: [.claude/docs/ARCHITECTURE.md](.claude/docs/ARCHITECTURE.md)
 
@@ -45,7 +45,7 @@ Per-harness prompts and workflow recipes: [install/PROMPT-TEMPLATES.md](install/
 
 ## Tool profiles
 
-The server registers 223 tools by default, and every definition
+The server registers 252 tools by default, and every definition
 costs client context. Set `BLENDER_AGENT_TOOL_PROFILE` at startup to
 expose only what a workflow needs:
 
@@ -144,6 +144,84 @@ node Tools/dist/index.js
   (`BLENDER_AGENT_MCP_HTTP_RATE_PER_MIN`, default 120; `0` disables).
 - Clients must follow the MCP Streamable HTTP session flow
   (`initialize` → `Mcp-Session-Id` header on subsequent requests).
+
+---
+
+## Fork maintenance additions
+
+This fork carries a 15-phase maintenance program on top of the
+upstream base (security hardening, robustness passes and the
+features below). The npm package referenced in Install is
+upstream's; the fork's changes live on its development branch.
+
+### Security baseline
+
+Every bridge↔addon request carries a shared internal token
+(`BLENDER_AGENT_TOKEN`, or the file at `~/.blender-agent/token`);
+requests with an `Origin` header or a non-loopback `Host` are
+rejected, bodies are capped, and file paths in tool calls are
+confined to allowed roots — `~/.blender-agent/workspace` plus the
+system temp dir by default; grant more with
+`BLENDER_AGENT_ALLOWED_DIRS` (path-list separated).
+
+### Native image return
+
+`vision_render_preview`, `vision_snapshot` and
+`vision_contact_sheet` return real MCP image blocks (not base64
+JSON); `render_render_still` can opt in with `returnImage`. The
+file on disk is always kept; oversize images
+(`BLENDER_AGENT_MAX_IMAGE_BYTES`, default 2 MB) degrade to a
+warning plus the file, never to a failed call.
+
+### Long operations and timeouts
+
+Addon handler budgets are configurable without code edits:
+`BLENDER_AGENT_DEFAULT_TIMEOUT_S` (default budget) and
+`BLENDER_AGENT_LONG_TIMEOUT_S` (heavy routes such as renders and
+bakes); `/server/status` reports the effective values. A timeout
+abandons the WAIT, not the operation — a blocking bpy call cannot
+be cancelled from another thread, and the server answers again
+when it finishes. `GET /server/operation` reports what is
+currently running (route, elapsed, budget) and is answered by the
+HTTP thread, so it responds even during a long render.
+
+### Color management
+
+`render_get_color_management` reads the scene's display device,
+view transform, look, exposure, gamma, film transparency and
+engine, plus the transforms and looks the running Blender
+actually accepts (they are dynamic OCIO enums, discovered live —
+look validity depends on the active transform).
+`render_set_view_transform` validates everything before applying
+and lists the valid options on error. Note that AgX, Blender's
+default, desaturates strong emission by design; `Standard`
+preserves vivid, reference-true color.
+
+### glTF export: presets and validation
+
+`export_gltf` takes asset-class presets — `static`,
+`articulated`, `rigged_character`, `animated`, `pbr_baked` (all
+exclude cameras and lights; explicit parameters override) — and
+animations are exported by default. Every export response
+includes a structural validation of the produced file.
+`export_validate_gltf` validates any .glb/.gltf on disk (counts,
+hierarchy, reference integrity, missing external resources,
+expectation warnings) and can reimport it into a throwaway scene
+to compare what Blender recovers, preserving the working scene.
+
+### Troubleshooting
+
+- **Eevee kills headless Blender** ("Couldn't open libEGL.so.1"):
+  an environment limitation on EGL-less machines, not a defect.
+  Use Cycles headless, or launch Blender under a virtual display
+  (Xvfb), where Eevee renders through GLX/Mesa.
+- **`EXEC_PYTHON_DISABLED`**: the hybrid double opt-in is
+  incomplete — the profile alone or the env flag alone is inert
+  by design (see Hybrid Python mode).
+- **Path rejected (403)**: the file is outside the allowed roots;
+  see Security baseline.
+- **A call times out during a render**: the operation keeps
+  running; poll `GET /server/operation` instead of retrying.
 
 ---
 
