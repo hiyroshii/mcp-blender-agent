@@ -9,6 +9,43 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Fixed — Phase 14.1: known-pending resolution (suite fully green)
+
+- **Background-mode segfault (mesh-edit trio on 4.2.9) fixed at
+  the root.** `with_3dview_context` handed transform-family
+  operators a `temp_override` built from the background window's
+  VIEW_3D area, whose region has no valid runtime view data in
+  headless mode: `extrude_region_move` segfaulted Blender 4.2.9
+  (5.3.1 tolerated it). In background mode the helper now uses
+  the minimal scene/view_layer override; the GUI path is
+  unchanged. Mesh-edit: 9/9 on both versions.
+- **EEVEE capability verdict corrected.** Library presence is
+  not capability: with libEGL installed, 4.2.9 renders EEVEE
+  headless but 5.3.1's EGL context fails with EGL_BAD_MATCH on
+  Mesa surfaceless. `eeveeSafe` in background mode now keys on a
+  live display (the GLX route verified on both versions, e.g.
+  under Xvfb); `eglAvailable` remains informational and
+  `displayAvailable` is reported alongside. Guard messages
+  updated to match.
+- **Test harness:** Blender launches under `xvfb-run` when no
+  display is present and Xvfb is available; the bridge request
+  timeout for tests rises to 300 s (matching the addon's render
+  budget) and the EEVEE-rendering tests carry matching per-test
+  timeouts — first-render shader compilation on software GL
+  takes minutes. No assertion was weakened anywhere.
+- **Test corrections:** the image-to-3D test now writes its
+  reference PNG (it previously failed on input validation
+  before reaching the BACKEND_NOT_CONFIGURED behavior it pins);
+  the file-append skip carries its verified justification
+  (`bpy.data.libraries.load` kills the headless process on both
+  versions — an upstream Blender issue).
+- **Result: the full suite is green on both supported
+  versions for the first time** — 324 passed / 0 failed /
+  2 skipped (326) on 4.2.9 and on 5.3.1 (the 5.3.1 full run
+  showed one 120 s test timeout in the guard test, fixed by
+  the timeout above and re-verified 6/6). The 2 skips are the
+  justified placeholders documented in the phase report.
+
 ### Added — Phase 14: battery regression scenarios with metrics
 
 - **`battery-regression.test.ts`** turns the three artistic
