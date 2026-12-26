@@ -9,6 +9,28 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Documentation — Phase 15: final maintenance report (program complete)
+
+- **`RELATORIO_MANUTENCAO.md`** at the repository root: the
+  consolidated record of the 16-stage maintenance program —
+  objectives and method, before/after summary, per-phase
+  deliveries, test evolution, residual limitations and risks,
+  recommendations, and a 25-row traceability matrix linking
+  every observation to its root cause, fix, regression test,
+  commits and status. The headless append/link limitation
+  (`bpy.data.libraries.load`) is registered there as a standing
+  constraint for the studio's future asset library.
+- **README** refreshed to match the shipped behavior: supported
+  versions (4.2.9 floor, 5.3.1 production), corrected tool
+  counts, and a "Fork maintenance additions" section covering
+  the security baseline, native image return, configurable
+  timeouts and operation status, color management, glTF
+  presets/validation, and troubleshooting (including the
+  EEVEE/headless routes).
+- Final full-suite execution on Blender 5.3.1 (production):
+  **324 passed / 0 failed / 2 skipped (326)** — the program
+  closes with the suite green on both supported versions.
+
 ### Fixed — Phase 14.1: known-pending resolution (suite fully green)
 
 - **Background-mode segfault (mesh-edit trio on 4.2.9) fixed at
