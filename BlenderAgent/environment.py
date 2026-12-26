@@ -16,6 +16,14 @@ structured error instead of crashing the host process.
 Probes are cheap and cached: library lookup goes through the loader cache
 (``ctypes.util.find_library``) and well-known paths — nothing is dlopen'ed
 and no GL context is ever created here.
+
+Phase 14.1 refinement: EGL *presence* turned out not to imply a working
+EEVEE context. With libEGL installed on an EGL-less VM, Blender 4.2.9
+rendered EEVEE headless, but Blender 5.3.1's EGL context creation failed
+with EGL_BAD_MATCH on Mesa's surfaceless platform. The route verified on
+BOTH supported versions is a live display (the GLX path under Xvfb), so
+``eeveeSafe`` in background mode keys on ``DISPLAY``; ``eglAvailable``
+stays reported for information only.
 """
 
 from __future__ import annotations
@@ -69,9 +77,13 @@ def capabilities() -> dict[str, Any]:
 
     Keys:
         background:      running under ``blender --background`` (no window).
-        eglAvailable:    an EGL runtime library was found.
+        eglAvailable:    an EGL runtime library was found (informational;
+                         presence alone does not guarantee a working
+                         EEVEE context — see module docstring).
+        displayAvailable: a live X display is present (``DISPLAY`` set).
         eeveeSafe:       EEVEE may be used — a GUI session always has a GL
-                         context; a background session needs EGL.
+                         context; a background session needs a live
+                         display (the verified GLX route, e.g. Xvfb).
         viewportSafe:    interactive viewport operators may be used.
         cyclesDevices:   Cycles compute devices reported by Blender.
         gpuComputeAvailable: a non-CPU Cycles device exists.
@@ -83,13 +95,15 @@ def capabilities() -> dict[str, Any]:
 
     background = bool(bpy.app.background)
     egl = _egl_available()
+    display = bool(os.environ.get("DISPLAY"))
     devices = _cycles_devices()
     _cache = {
         "blenderVersion": bpy.app.version_string,
         "background": background,
         "platform": platform.system().lower(),
         "eglAvailable": egl,
-        "eeveeSafe": (not background) or egl,
+        "displayAvailable": display,
+        "eeveeSafe": (not background) or display,
         "viewportSafe": not background,
         "cyclesDevices": devices,
         "gpuComputeAvailable": any(d["type"] != "CPU" for d in devices),

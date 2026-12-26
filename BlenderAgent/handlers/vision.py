@@ -185,9 +185,10 @@ def _set_fast_engine(scene: Any, engine_override: Optional[str], samples: int) -
     eng = scene.render.engine
     if eng in _EEVEE_ENGINES and not eevee_safe():
         raise BlenderAgentError(
-            "This vision tool would render with EEVEE, which aborts the "
-            "process in background mode without EGL. Pass engine='CYCLES' "
-            "to render with Cycles here, or use vision_render_preview.",
+            "This vision tool would render with EEVEE, which has no safe "
+            "GL context path in background mode without a display. Pass "
+            "engine='CYCLES' to render with Cycles here, run Blender "
+            "under a display (GUI or Xvfb), or use vision_render_preview.",
             error_code="EEVEE_UNSAFE_ENVIRONMENT",
         )
     if eng in _EEVEE_ENGINES and hasattr(scene, "eevee"):

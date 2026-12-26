@@ -267,6 +267,21 @@ def with_3dview_context() -> Iterator[dict[str, Any]]:
     """
     import bpy  # type: ignore
 
+    if bpy.app.background:
+        # Background mode DOES expose a window with a VIEW_3D area,
+        # but its region carries no valid runtime view data:
+        # handing it to transform-family operators via temp_override
+        # SEGFAULTS Blender 4.2.9 (extrude_region_move, confirmed by
+        # isolated probes; 5.3.1 tolerates it). The minimal
+        # scene/view_layer override is the safe background context.
+        override = {
+            "scene": bpy.context.scene,
+            "view_layer": bpy.context.view_layer,
+        }
+        with bpy.context.temp_override(**override):
+            yield override
+        return
+
     override: dict[str, Any] = {}
     found = False
     for window in bpy.context.window_manager.windows:

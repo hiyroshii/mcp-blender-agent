@@ -29,8 +29,10 @@ def _assert_engine_safe(scene) -> None:
     if is_eevee_engine(engine) and not eevee_safe():
         raise BlenderAgentError(
             f"Refusing to render with {engine}: this Blender is running in "
-            "background mode without EGL, where EEVEE aborts the process. "
-            "Set the scene engine to CYCLES (render_set_engine) or use "
+            "background mode without a display, where EEVEE has no safe "
+            "GL context path and can abort the process. Run Blender "
+            "under a display (a GUI session, or Xvfb on a server), set "
+            "the scene engine to CYCLES (render_set_engine), or use "
             "vision_render_preview, which renders with Cycles.",
             error_code="EEVEE_UNSAFE_ENVIRONMENT",
         )
