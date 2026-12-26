@@ -17,7 +17,7 @@ import { blenderPost, startBlender, stopBlender } from "../bootstrap.js";
 
 type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const ADDON = "http://127.0.0.1:9877";
+const ADDON = `http://127.0.0.1:${process.env.BLENDER_PORT ?? "9877"}`;
 
 async function rawPost(path: string, bodyText: string): Promise<Data> {
   const token = readFileSync(join(homedir(), ".blender-agent", "token"), "utf-8").trim();

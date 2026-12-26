@@ -9,6 +9,27 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Fixed — F15.2 Windows validation
+
+- `file_append_data` tracks append provenance across datablocks loaded
+  directly and as dependencies. Same-name local data from a different
+  source is rejected before loading, avoiding Blender's silent `.001`
+  rename and partial scene mutation. Regression coverage includes linked
+  mesh data, parent/child objects, materials, shape keys, armatures,
+  collections, source-specific retries and homonym collisions.
+- `shader_node_inspect` resolves the `Principled BSDF` alias by node type,
+  matching the existing connect/set paths when Blender changes its node name.
+- The raw NaN regression requests follow the suite's private Blender port;
+  they no longer target a user's operational instance on 9877.
+- Windows suite baseline on Blender 5.3: 315 passed / 10 failed / 1 skipped.
+  Two NaN timeouts and the Principled alias failure passed in targeted reruns
+  after fixes (33/33 across the affected integration files). Seven render/vision
+  failures require a display for Eevee; the silhouette assertion follows from
+  its blocked reference render. Isolated Eevee, Cycles CPU and Cycles HIP
+  renders completed at all requested resolutions; this scene was faster on
+  CPU than HIP in Cycles. Full timings and classifications are in
+  `F15_2_WINDOWS.md` and the two raw benchmark JSON files.
+
 ### Documentation — Phase 15: final maintenance report (program complete)
 
 - **`RELATORIO_MANUTENCAO.md`** at the repository root: the

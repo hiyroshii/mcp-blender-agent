@@ -1,0 +1,131 @@
+﻿[
+    {
+        "engine":  "CYCLES_CPU",
+        "resolution":  "640x360",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  5.2848,
+                        "subsequent":  [
+                                           3.8937,
+                                           3.837
+                                       ]
+                    },
+        "peakRamBytes":  1318797312,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  16
+                    },
+        "hipDevices":  null,
+        "detail":  null
+    },
+    {
+        "engine":  "CYCLES_CPU",
+        "resolution":  "768x1024",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  11.0622,
+                        "subsequent":  [
+                                           9.7033,
+                                           9.4338
+                                       ]
+                    },
+        "peakRamBytes":  1512443904,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  16
+                    },
+        "hipDevices":  null,
+        "detail":  null
+    },
+    {
+        "engine":  "CYCLES_CPU",
+        "resolution":  "1344x1792",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  30.7151,
+                        "subsequent":  [
+                                           33.0228,
+                                           30.8678
+                                       ]
+                    },
+        "peakRamBytes":  2068787200,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  16
+                    },
+        "hipDevices":  null,
+        "detail":  null
+    },
+    {
+        "engine":  "CYCLES_HIP",
+        "resolution":  "640x360",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  9.1533,
+                        "subsequent":  [
+                                           5.8397,
+                                           5.176
+                                       ]
+                    },
+        "peakRamBytes":  1555161088,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  16
+                    },
+        "hipDevices":  [
+                           {
+                               "name":  "AMD Radeon(TM) Graphics",
+                               "type":  "HIP"
+                           }
+                       ],
+        "detail":  null
+    },
+    {
+        "engine":  "CYCLES_HIP",
+        "resolution":  "768x1024",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  14.1842,
+                        "subsequent":  [
+                                           11.338,
+                                           10.6038
+                                       ]
+                    },
+        "peakRamBytes":  1806127104,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  16
+                    },
+        "hipDevices":  [
+                           {
+                               "name":  "AMD Radeon(TM) Graphics",
+                               "type":  "HIP"
+                           }
+                       ],
+        "detail":  null
+    },
+    {
+        "engine":  "CYCLES_HIP",
+        "resolution":  "1344x1792",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  40.0363,
+                        "subsequent":  [
+                                           34.0178,
+                                           33.9813
+                                       ]
+                    },
+        "peakRamBytes":  1888178176,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  16
+                    },
+        "hipDevices":  [
+                           {
+                               "name":  "AMD Radeon(TM) Graphics",
+                               "type":  "HIP"
+                           }
+                       ],
+        "detail":  null
+    }
+]

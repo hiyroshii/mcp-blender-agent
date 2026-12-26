@@ -79,6 +79,21 @@ def _json_safe_datablock(item: Any, datablock_type: str) -> dict[str, Any]:
     return result
 
 
+def _source_datablock_matches(item: Any, filepath: str) -> bool:
+    """Only treat a same-named datablock as present when it came from this library."""
+    try:
+        library = item.library
+        origin = library.filepath if library is not None else item.get("_blender_agent_append_source")
+        return bool(origin) and os.path.normcase(os.path.realpath(bpy_path(origin))) == os.path.normcase(os.path.realpath(filepath))
+    except (ReferenceError, RuntimeError, AttributeError, OSError):
+        return False
+
+
+def bpy_path(filepath: str) -> str:
+    import bpy  # type: ignore
+    return bpy.path.abspath(filepath)
+
+
 @handler("POST", "/file/append_data")
 def file_append_data(body: dict[str, Any]) -> dict[str, Any]:
     """Append datablocks idempotently and return JSON-safe identifiers/metadata."""
@@ -100,7 +115,17 @@ def file_append_data(body: dict[str, Any]) -> dict[str, Any]:
     target_collection = getattr(bpy.data, collection_name, None)
     if target_collection is None:
         raise InvalidInputError(f"unsupported datablock type {datablock_type!r}")
-    existing_before = {name for name in requested if target_collection.get(name) is not None}
+    existing_before = {
+        name for name in requested
+        if target_collection.get(name) is not None
+        and _source_datablock_matches(target_collection.get(name), filepath)
+    }
+    preexisting_names = {item.name for item in target_collection}
+    all_collections = [
+        collection for attr in _APPEND_COLLECTIONS.values()
+        if (collection := getattr(bpy.data, attr, None)) is not None
+    ]
+    all_names_before = [(collection, {item.name for item in collection}) for collection in all_collections]
     missing: list[str] = []
     loaded_names: list[str] = []
 
@@ -114,9 +139,21 @@ def file_append_data(body: dict[str, Any]) -> dict[str, Any]:
                 available = set(source_collection)
                 load_names = [name for name in requested if name in available and name not in existing_before]
                 missing = [name for name in requested if name not in available]
+                collisions = [name for name in load_names if name in preexisting_names]
+                if collisions:
+                    raise InvalidInputError(
+                        f"cannot append {datablock_type} {collisions[0]!r}: a datablock with that name already exists from another source"
+                    )
                 setattr(data_to, collection_name, load_names)
             loaded_items = list(getattr(data_to, collection_name) or [])
             loaded_names = [str(item.name) for item in loaded_items]
+            for collection, previous_names in all_names_before:
+                for item in collection:
+                    if item.name not in previous_names:
+                        try:
+                            item["_blender_agent_append_source"] = os.path.realpath(filepath)
+                        except (TypeError, AttributeError, RuntimeError, ReferenceError):
+                            pass
         except InvalidInputError:
             raise
         except (ValueError, RuntimeError, OSError) as exc:
@@ -136,9 +173,15 @@ def file_append_data(body: dict[str, Any]) -> dict[str, Any]:
                     scene_children.link(collection)
 
     existing_after = {name for name in requested if target_collection.get(name) is not None}
-    result_names = [name for name in requested if name in existing_after]
-    already_present = [name for name in requested if name in existing_after and name not in loaded_names]
-    datablocks = [_json_safe_datablock(target_collection[name], datablock_type) for name in result_names]
+    result_items = []
+    for name in requested:
+        if name in loaded_names:
+            result_items.append(next(item for item in loaded_items if item.name == name))
+        elif name in existing_before:
+            result_items.append(target_collection[name])
+    result_names = [str(item.name) for item in result_items]
+    already_present = [str(target_collection[name].name) for name in requested if name in existing_before]
+    datablocks = [_json_safe_datablock(item, datablock_type) for item in result_items]
     return {
         "ok": True,
         "data": {"filepath": filepath, "datablockType": datablock_type,

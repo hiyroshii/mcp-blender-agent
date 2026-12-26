@@ -254,6 +254,8 @@ def shader_node_inspect(body: dict[str, Any]) -> dict[str, Any]:
     node_name = body.get("nodeName")
     if node_name:
         node = tree.nodes.get(node_name)
+        if node is None and node_name == "Principled BSDF":
+            node = next((item for item in tree.nodes if item.bl_idname == "ShaderNodeBsdfPrincipled"), None)
         if node is None:
             raise NodeNotFoundError(f"Node {node_name!r} not found in tree")
         nodes = [node]
