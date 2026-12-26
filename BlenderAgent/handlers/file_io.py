@@ -11,32 +11,19 @@ from ..server import handler
 
 @handler("POST", "/file/new")
 def file_new(body: dict[str, Any]) -> dict[str, Any]:
-    """Reset the current Blender session to a fresh empty .blend file.
-
-    Body: {empty?: bool}
-      empty=true (default false): start with no default cube/camera/light.
-
-    Calls bpy.ops.wm.read_homefile(use_empty=...) to load the user's startup
-    or a fully empty scene. After this the active .blend has no filepath until
-    /file/save_as is called.
-    """
+    """Reset the current Blender session to a fresh empty .blend file."""
     import bpy  # type: ignore
     empty = bool(body.get("empty", False))
     bpy.ops.wm.read_homefile(use_empty=empty)
-    return {
-        "ok": True,
-        "data": {"filepath": bpy.data.filepath, "empty": empty,
-                 "sceneName": bpy.context.scene.name},
-        "refs": {"sceneName": bpy.context.scene.name},
-    }
+    return {"ok": True, "data": {"filepath": bpy.data.filepath, "empty": empty, "sceneName": bpy.context.scene.name}, "refs": {"sceneName": bpy.context.scene.name}}
 
 
 @handler("POST", "/file/save")
 def file_save(_body: dict[str, Any]) -> dict[str, Any]:
     import bpy  # type: ignore
     if not bpy.data.filepath:
-        raise InvalidInputError("File has no filepath; use /file/save_as")
-    bpy.ops.wm.save_mainfile()
+        raise InvalidInputError("no active filepath; use /file/save_as first")
+    bpy.ops.wm.save_as_mainfile(filepath=bpy.data.filepath)
     return {"ok": True, "data": {"filepath": bpy.data.filepath}}
 
 
@@ -46,9 +33,6 @@ def file_save_as(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepath")
     if not filepath:
         raise InvalidInputError("filepath is required")
-    d = os.path.dirname(filepath)
-    if d:
-        os.makedirs(d, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=filepath)
     return {"ok": True, "data": {"filepath": filepath}, "refs": {"filepath": filepath}}
 
@@ -65,55 +49,103 @@ def file_open(body: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "data": {"filepath": filepath}, "refs": {"filepath": filepath}}
 
 
+_APPEND_COLLECTIONS = {
+    "Object": "objects", "Collection": "collections", "Mesh": "meshes",
+    "Curve": "curves", "MetaBall": "metaballs", "Material": "materials",
+    "Texture": "textures", "Image": "images", "Action": "actions",
+    "Armature": "armatures", "Camera": "cameras", "Light": "lights",
+    "World": "worlds", "NodeGroup": "node_groups", "GreasePencil": "grease_pencils",
+    "Text": "texts", "Font": "fonts", "Sound": "sounds", "MovieClip": "movieclips",
+    "Mask": "masks", "ParticleSettings": "particles", "ShapeKey": "shape_keys",
+    "Palette": "palettes", "PaintCurve": "paint_curves", "WorkSpace": "workspaces",
+}
+
+
+def _json_safe_datablock(item: Any, datablock_type: str) -> dict[str, Any]:
+    """Return a primitive-only description; never leak a bpy RNA reference."""
+    result: dict[str, Any] = {"name": str(item.name), "datablockType": datablock_type}
+    for attribute in ("type", "users"):
+        try:
+            value = getattr(item, attribute, None)
+            if isinstance(value, (str, int, float, bool)) or value is None:
+                result[attribute] = value
+        except (ReferenceError, RuntimeError, AttributeError):
+            pass
+    try:
+        library = getattr(item, "library", None)
+        result["library"] = library.filepath if library is not None else None
+    except (ReferenceError, RuntimeError, AttributeError):
+        pass
+    return result
+
+
 @handler("POST", "/file/append_data")
 def file_append_data(body: dict[str, Any]) -> dict[str, Any]:
-    """Append one or more datablocks from another .blend file.
-
-    Body: {filepath: str, datablockType: 'Object'|'Material'|'Action'|...,
-           names: list[str]}
-    """
+    """Append datablocks idempotently and return JSON-safe identifiers/metadata."""
     import bpy  # type: ignore
     filepath = body.get("filepath")
     datablock_type = body.get("datablockType", "Object")
     names = body.get("names", [])
-    if not filepath or not names:
+    if not filepath or not isinstance(names, list) or not names:
         raise InvalidInputError("filepath and names are required")
+    if not all(isinstance(name, str) for name in names):
+        raise InvalidInputError("names must contain only strings")
     if not os.path.isfile(filepath):
         raise InvalidInputError(f"file does not exist: {filepath}")
+    collection_name = _APPEND_COLLECTIONS.get(datablock_type)
+    if collection_name is None:
+        raise InvalidInputError(f"unknown datablock type {datablock_type!r}")
 
-    appended: list[str] = []
+    requested = list(dict.fromkeys(names))
+    target_collection = getattr(bpy.data, collection_name, None)
+    if target_collection is None:
+        raise InvalidInputError(f"unsupported datablock type {datablock_type!r}")
+    existing_before = {name for name in requested if target_collection.get(name) is not None}
+    missing: list[str] = []
+    loaded_names: list[str] = []
+
     with composite_undo(f"file_append_data:{datablock_type}"):
         try:
-            ctx = bpy.data.libraries.load(filepath, link=False)
-        except (ValueError, RuntimeError) as exc:
-            raise InvalidInputError(f"cannot load {filepath!r}: {exc}") from exc
-        with ctx as (data_from, data_to):
-            attr_from = getattr(data_from, datablock_type.lower() + "s", None)
-            attr_to = getattr(data_to, datablock_type.lower() + "s", None)
-            if attr_from is None or attr_to is None:
-                raise InvalidInputError(f"unknown datablock type {datablock_type!r}")
-            available = list(attr_from)
-            wanted = [n for n in names if n in available]
-            setattr(data_to, datablock_type.lower() + "s", wanted)
-            appended = wanted
+            with bpy.data.libraries.load(filepath, link=False) as (data_from, data_to):
+                source_collection = getattr(data_from, collection_name, None)
+                destination_collection = getattr(data_to, collection_name, None)
+                if source_collection is None or destination_collection is None:
+                    raise InvalidInputError(f"unsupported datablock type {datablock_type!r}")
+                available = set(source_collection)
+                load_names = [name for name in requested if name in available and name not in existing_before]
+                missing = [name for name in requested if name not in available]
+                setattr(data_to, collection_name, load_names)
+            loaded_items = list(getattr(data_to, collection_name) or [])
+            loaded_names = [str(item.name) for item in loaded_items]
+        except InvalidInputError:
+            raise
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise InvalidInputError(f"cannot append from {filepath!r}: {exc}") from exc
 
-    # Link appended Objects into the active scene
-    if datablock_type.lower() == "object":
-        for obj in bpy.data.objects:
-            if obj.name in appended and obj not in list(bpy.context.scene.collection.objects):
-                try:
-                    bpy.context.scene.collection.objects.link(obj)
-                except RuntimeError:
-                    pass
+        if datablock_type == "Object":
+            scene_objects = bpy.context.scene.collection.objects
+            for name in loaded_names:
+                obj = bpy.data.objects.get(name)
+                if obj is not None and scene_objects.get(name) is None:
+                    scene_objects.link(obj)
+        elif datablock_type == "Collection":
+            scene_children = bpy.context.scene.collection.children
+            for name in loaded_names:
+                collection = bpy.data.collections.get(name)
+                if collection is not None and scene_children.get(name) is None:
+                    scene_children.link(collection)
 
+    existing_after = {name for name in requested if target_collection.get(name) is not None}
+    result_names = [name for name in requested if name in existing_after]
+    already_present = [name for name in requested if name in existing_after and name not in loaded_names]
+    datablocks = [_json_safe_datablock(target_collection[name], datablock_type) for name in result_names]
     return {
         "ok": True,
-        "data": {
-            "filepath": filepath,
-            "datablockType": datablock_type,
-            "appended": appended,
-        },
-        "refs": {"objectNames": appended} if datablock_type.lower() == "object" else {},
+        "data": {"filepath": filepath, "datablockType": datablock_type,
+                 "appended": result_names, "loaded": loaded_names,
+                 "alreadyPresent": already_present, "missing": missing,
+                 "count": len(datablocks), "datablocks": datablocks},
+        "refs": {"datablockNames": result_names, "datablockType": datablock_type},
     }
 
 

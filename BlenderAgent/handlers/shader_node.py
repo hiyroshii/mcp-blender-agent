@@ -79,6 +79,8 @@ def shader_node_set_input_value(body: dict[str, Any]) -> dict[str, Any]:
         except (ValueError, TypeError):
             pass
     node = tree.nodes.get(node_name)
+    if node is None and node_name == "Principled BSDF":
+        node = next((item for item in tree.nodes if item.bl_idname == "ShaderNodeBsdfPrincipled"), None)
     if node is None:
         raise NodeNotFoundError(f"node {node_name!r} not found")
     inp = node.inputs.get(socket) if isinstance(socket, str) else node.inputs[int(socket)]
@@ -106,8 +108,14 @@ def shader_node_connect(body: dict[str, Any]) -> dict[str, Any]:
     to_socket = body.get("toSocketName")
     if not all([from_node, from_socket, to_node, to_socket]):
         raise InvalidInputError("fromNodeName, fromSocketName, toNodeName, toSocketName required")
-    n_from = tree.nodes.get(from_node)
-    n_to = tree.nodes.get(to_node)
+    def _resolve_node(name: str) -> Any:
+        node = tree.nodes.get(name)
+        if node is None and name == "Principled BSDF":
+            node = next((item for item in tree.nodes if item.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+        return node
+
+    n_from = _resolve_node(from_node)
+    n_to = _resolve_node(to_node)
     if n_from is None or n_to is None:
         raise NodeNotFoundError(f"nodes not found: {from_node!r} or {to_node!r}")
     out = n_from.outputs.get(from_socket)

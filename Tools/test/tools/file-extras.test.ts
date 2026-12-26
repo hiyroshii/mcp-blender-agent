@@ -44,25 +44,42 @@ describe("file save/save_as/open/pack_all/unpack_all/append_data", () => {
     expect(unpack.ok).toBe(true);
   });
 
-  // Skip justification VERIFIED in Phase 14.1 (2026-12-25): the
-  // append flow kills the Blender process on BOTH 4.2.9 and 5.3.1
-  // (fetch fails at /file/append_data; bpy.data.libraries.load
-  // under the headless served context). Upstream Blender headless
-  // issue, not a fork defect — the test stays skipped until a
-  // Blender version survives it; the scenario is re-probed each
-  // maintenance cycle.
-  it.skip("appends Object from a sibling blend file (headless-unstable)", async () => {
+  it("appends Object, Collection and Material with JSON-safe success and idempotent retry", async () => {
     const source = join(workDir, "scene.blend");
-    const current = join(workDir, "scratch.blend");
-    await blenderPost("/file/save_as", { filepath: current });
-    const res = await blenderPost<{ appended: string[] }>("/file/append_data", {
-      filepath: source,
-      datablockType: "Object",
-      names: ["SaveCube"],
+    await blenderPost("/collection/create", { name: "AppendCollection" });
+    await blenderPost("/material/create", { name: "AppendMaterial", useNodes: true });
+    await blenderPost("/material/assign_to_object", { objectName: "SaveCube", materialName: "AppendMaterial" });
+    await blenderPost("/file/save_as", { filepath: source });
+    await blenderPost("/file/new", { empty: true });
+
+    const first = await blenderPost<{ appended: string[]; loaded: string[]; datablocks: Array<Record<string, unknown>> }>("/file/append_data", {
+      filepath: source, datablockType: "Object", names: ["SaveCube"],
     });
-    expect(res.ok).toBe(true);
-    expect(res.data?.appended).toContain("SaveCube");
-  });
+    expect(first.ok).toBe(true);
+    expect(first.data?.appended).toContain("SaveCube");
+    expect(first.data?.loaded).toContain("SaveCube");
+    expect(first.data?.datablocks[0]).toMatchObject({ name: "SaveCube", datablockType: "Object" });
+    expect(JSON.stringify(first)).toContain("SaveCube");
+
+    const retry = await blenderPost<{ loaded: string[]; alreadyPresent: string[] }>("/file/append_data", {
+      filepath: source, datablockType: "Object", names: ["SaveCube"],
+    });
+    expect(retry.ok).toBe(true);
+    expect(retry.data?.loaded).toEqual([]);
+    expect(retry.data?.alreadyPresent).toContain("SaveCube");
+
+    const collection = await blenderPost<{ appended: string[] }>("/file/append_data", {
+      filepath: source, datablockType: "Collection", names: ["AppendCollection"],
+    });
+    expect(collection.ok).toBe(true);
+    expect(collection.data?.appended).toContain("AppendCollection");
+
+    const material = await blenderPost<{ appended: string[] }>("/file/append_data", {
+      filepath: source, datablockType: "Material", names: ["AppendMaterial"],
+    });
+    expect(material.ok).toBe(true);
+    expect(material.data?.appended).toContain("AppendMaterial");
+  }, 90_000);
 
   it("rejects append_data with missing filepath/names", async () => {
     const res = await blenderPost("/file/append_data", {});

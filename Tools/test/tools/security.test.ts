@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { blenderGet, blenderPost, startBlender, stopBlender } from "../bootstrap.js";
 import { resolveBridgeToken } from "../../src/blender-bridge.js";
+import { join } from "node:path";
 
 const BASE = `http://127.0.0.1:${process.env.BLENDER_PORT ?? "9877"}`;
 
@@ -77,7 +78,7 @@ describe("exec permission consistency", () => {
 describe("file path guard", () => {
   it("rejects render output outside the allowed roots", async () => {
     const res = await blenderPost("/render/render_still", {
-      filepath: "/etc/blender-agent-should-not-write-here.png",
+      filepath: "C:\\etc\\blender-agent-should-not-write-here.png",
     });
     expect(res.ok).toBe(false);
     expect(res.errorCode).toBe("PATH_NOT_ALLOWED");
@@ -85,7 +86,7 @@ describe("file path guard", () => {
 
   it("rejects render output directly in the home directory (tightened defaults)", async () => {
     const res = await blenderPost("/render/render_still", {
-      filepath: "/home/hatch/blender-agent-should-not-write-here.png",
+      filepath: join(process.env.USERPROFILE ?? "C:\\Users\\Public", "blender-agent-should-not-write-here.png"),
     });
     expect(res.ok).toBe(false);
     expect(res.errorCode).toBe("PATH_NOT_ALLOWED");
@@ -93,7 +94,7 @@ describe("file path guard", () => {
 
   it("rejects animation output prefixes outside the allowed roots", async () => {
     const res = await blenderPost("/render/render_animation", {
-      filepathPrefix: "/etc/blender-agent-anim_",
+      filepathPrefix: "C:\\etc\\blender-agent-anim_",
     });
     expect(res.ok).toBe(false);
     expect(res.errorCode).toBe("PATH_NOT_ALLOWED");
