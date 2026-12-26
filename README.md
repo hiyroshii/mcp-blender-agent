@@ -22,9 +22,19 @@ You solve this outside the addon. Each operation becomes a **typed tool**: input
 
 ## Install
 
+> ⚠️ **This repository is the CutieFox Studio fork.** The one-prompt
+> install below installs the **upstream** package
+> (`@pobruno/blender-agent` from npm) — it does **not** contain
+> this fork's security hardening, tool profiles, hybrid mode, GLB
+> presets or any other maintenance-program change. To run the
+> fork, use **Manual install (contributors)** below with this
+> repository and the `BlenderAgent.zip` built from this tree.
+> Installing upstream by accident is the failure mode this notice
+> exists to prevent.
+
 You install the MCP by running **one prompt in whatever agent you use**, Claude Code, GitHub Copilot, Cursor, Codex, opencode, Claude Desktop. The agent detects which harness it's running in, configures itself, and walks you through the one manual step (installing `BlenderAgent.zip` in Blender's Add-ons UI). **No clone, no build**, the server runs via `npx` (prereq: Node 18+).
 
-Paste this into your agent chat:
+Paste this into your agent chat (upstream package only — see the notice above):
 
 ```
 Install @pobruno/blender-agent into this workspace. Fetch and read
@@ -227,12 +237,23 @@ to compare what Blender recovers, preserving the working scene.
 
 ## Manual install (contributors)
 
+This is the install path for **this fork**:
+
 ```powershell
-git clone https://github.com/PoBruno/mcp-blender-agent.git
-cd mcp-blender-agent/Tools
+git clone https://github.com/hiyroshii/mcp-blender-agent.git
+cd mcp-blender-agent
+git checkout feature/mcp-hardening-and-evolution   # maintained build
+cd Tools
 npm install && npm run build
 npm test   # requires Blender on PATH or BLENDER_BIN
+node scripts/build-addon-zip.mjs   # produces the BlenderAgent.zip of THIS tree
 ```
+
+Point your MCP client at `Tools/dist/index.js` and install the
+generated `BlenderAgent.zip` in Blender's Add-ons UI. (The
+upstream repository is
+https://github.com/PoBruno/mcp-blender-agent — cloning or
+`npx`-installing it gives you upstream, not this fork.)
 
 ---
 
