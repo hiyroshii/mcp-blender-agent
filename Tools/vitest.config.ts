@@ -23,11 +23,8 @@ export default defineConfig({
     // matching per-test timeouts.
     env: { BLENDER_TIMEOUT_MS: "300000" },
     pool: "forks",
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
-    },
+    fileParallelism: false,
+    maxWorkers: 1,
     include: ["test/**/*.test.ts"],
   },
 });

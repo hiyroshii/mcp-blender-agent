@@ -9,6 +9,13 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Changed - F16.1 through F18 Windows validation
+
+- Update Vitest, Vite and Node typings. Run test files serially to avoid shared bridge port conflicts.
+- On Node 24 and Blender 5.3, 325 tests passed and one was skipped. npm audit reported zero findings.
+- Validate a parallel Windows installation and two separate stdio modeling clients with 124 tools each.
+- Gemini Web bridge tests cover read-only access, session restoration, refresh rotation and revocation. Host configuration and credentials are external to this repository.
+
 ### Added - F16 packaged add-on validation
 
 - Package the Windows add-on with tar.exe, excluding Python caches.
