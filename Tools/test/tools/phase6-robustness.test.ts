@@ -20,7 +20,7 @@ type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 const ADDON = `http://127.0.0.1:${process.env.BLENDER_PORT ?? "9877"}`;
 
 async function rawPost(path: string, bodyText: string): Promise<Data> {
-  const token = readFileSync(join(homedir(), ".blender-agent", "token"), "utf-8").trim();
+  const token = readFileSync(process.env.BLENDER_AGENT_TOKEN_FILE ?? join(homedir(), ".blender-agent", "token"), "utf-8").trim();
   const res = await fetch(`${ADDON}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -240,7 +240,7 @@ describe("profile audit and response sizes (6.1)", () => {
   ];
 
   async function toolNames(port: number, profile: string): Promise<string[]> {
-    const token = readFileSync(join(homedir(), ".blender-agent", "token"), "utf-8").trim();
+    const token = readFileSync(process.env.BLENDER_AGENT_TOKEN_FILE ?? join(homedir(), ".blender-agent", "token"), "utf-8").trim();
     const proc: ChildProcess = spawn("node", [resolve(TOOLS_DIR(), "dist", "index.js")], {
       cwd: TOOLS_DIR(),
       env: {
@@ -295,7 +295,7 @@ describe("profile audit and response sizes (6.1)", () => {
 
   it("no content profile exposes admin-only tools; phase 5/6 tools are classified", async () => {
     const profiles = ["essential", "modeling", "rendering", "animation", "rigging"];
-    let port = 9890;
+    let port = (Number(process.env.BLENDER_PORT) + 13);
     for (const profile of profiles) {
       const names = await toolNames(port++, profile);
       for (const admin of ADMIN_ONLY) {

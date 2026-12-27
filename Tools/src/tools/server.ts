@@ -57,8 +57,8 @@ export function registerServerTools(server: McpServer): void {
       },
       handler: async (args): Promise<ToolResult> => {
         const { alreadyRunning, binary } = await launchBlenderGui({
-          blendFile: args.blendFile,
-          timeoutMs: args.timeoutMs,
+          blendFile: z.string().optional().parse(args.blendFile),
+          timeoutMs: z.number().int().positive().optional().parse(args.timeoutMs),
         });
         const status = await blenderGet<Record<string, unknown>>("/server/status");
         return {
@@ -111,7 +111,7 @@ export function registerServerTools(server: McpServer): void {
             z.object({
               path: z.string().describe("Handler route, e.g. '/object/create'."),
               method: z.enum(["POST", "GET"]).optional().describe("Default POST."),
-              body: z.record(z.unknown()).optional().describe("Body for that op."),
+              body: z.record(z.string(), z.unknown()).optional().describe("Body for that op."),
             }),
           )
           .min(1)

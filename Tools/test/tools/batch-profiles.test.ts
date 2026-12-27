@@ -92,7 +92,7 @@ async function initClient(client: McpStdioClient): Promise<void> {
 }
 
 async function httpToolNames(port: number, profile: string): Promise<string[]> {
-  const token = readFileSync(join(homedir(), ".blender-agent", "token"), "utf-8").trim();
+  const token = readFileSync(process.env.BLENDER_AGENT_TOKEN_FILE ?? join(homedir(), ".blender-agent", "token"), "utf-8").trim();
   const proc = spawn("node", [resolve(TOOLS_DIR, "dist", "index.js")], {
     cwd: TOOLS_DIR,
     env: {
@@ -236,7 +236,7 @@ describe("batch operations (Phase 4)", () => {
 
 describe("tool profiles (Phase 4)", () => {
   it("essential exposes a small set without admin or rigging tools", async () => {
-    const names = await httpToolNames(9881, "essential");
+    const names = await httpToolNames((Number(process.env.BLENDER_PORT) + 4), "essential");
     expect(names.length).toBeLessThanOrEqual(40);
     expect(names).toContain("vision_render_preview");
     expect(names).toContain("object_create_many");
@@ -246,7 +246,7 @@ describe("tool profiles (Phase 4)", () => {
   }, 60_000);
 
   it("modeling exposes batch + mesh tools but not render or admin tools", async () => {
-    const names = await httpToolNames(9882, "modeling");
+    const names = await httpToolNames((Number(process.env.BLENDER_PORT) + 5), "modeling");
     expect(names).toContain("object_create_many");
     expect(names).toContain("mesh_bevel");
     expect(names).toContain("object_create");

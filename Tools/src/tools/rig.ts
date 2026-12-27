@@ -367,7 +367,7 @@ export function registerConstraintTools(server: McpServer): void {
         name: z.string().optional().describe("Constraint name."),
         targetObjectName: z.string().optional().describe("Target object name."),
         targetBoneName: z.string().optional().describe("Target bone (subtarget)."),
-        params: z.record(z.unknown()).optional().describe("Property assignments."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Property assignments."),
       },
       handler: passthroughPost("/bone/add_constraint"),
     },
@@ -405,7 +405,7 @@ export function registerConstraintTools(server: McpServer): void {
         influence: z.number().min(0).max(1).optional(),
         targetObjectName: z.string().nullable().optional().describe("New target object (null = clear)."),
         targetBoneName: z.string().nullable().optional().describe("New subtarget bone (null = clear)."),
-        params: z.record(z.unknown()).optional().describe("Per-type attributes (chain_count, use_x, etc)."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Per-type attributes (chain_count, use_x, etc)."),
       },
       handler: passthroughPost("/bone/update_constraint"),
     },
@@ -417,7 +417,7 @@ export function registerConstraintTools(server: McpServer): void {
         type: z.string().describe("Constraint type."),
         name: z.string().optional().describe("Constraint name."),
         targetObjectName: z.string().optional().describe("Target object."),
-        params: z.record(z.unknown()).optional().describe("Property assignments."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Property assignments."),
       },
       handler: passthroughPost("/object/add_constraint"),
     },
@@ -446,7 +446,7 @@ export function registerConstraintTools(server: McpServer): void {
         mute: z.boolean().optional(),
         influence: z.number().min(0).max(1).optional(),
         targetObjectName: z.string().nullable().optional(),
-        params: z.record(z.unknown()).optional(),
+        params: z.record(z.string(), z.unknown()).optional(),
       },
       handler: passthroughPost("/object/update_constraint"),
     },
@@ -510,7 +510,7 @@ export function registerDriverTools(server: McpServer): void {
         arrayIndex: z.number().int().optional().describe("Array index (default -1)."),
         expression: z.string().optional().describe("Python expression (default 'var')."),
         variables: z
-          .array(z.record(z.unknown()))
+          .array(z.record(z.string(), z.unknown()))
           .optional()
           .describe("Driver variables: name, type, targetObjectName, dataPath, transformType, transformSpace."),
       },

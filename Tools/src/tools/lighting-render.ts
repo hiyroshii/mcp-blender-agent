@@ -29,7 +29,7 @@ export function registerLightTools(server: McpServer): void {
       description: "Set properties on a light's data (energy, color, spot_size, ...).",
       inputSchema: {
         objectName: z.string().describe("Light object."),
-        properties: z.record(z.unknown()).describe("Property assignments."),
+        properties: z.record(z.string(), z.unknown()).describe("Property assignments."),
       },
       handler: passthroughPost("/light/set_property"),
     },

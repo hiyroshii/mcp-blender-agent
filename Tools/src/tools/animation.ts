@@ -401,7 +401,7 @@ export function registerAnimationTools(server: McpServer): void {
           .describe("Modifier type."),
         dataPathFilter: z.string().optional().describe("Substring match (default = all fcurves)."),
         arrayIndex: z.number().int().optional(),
-        params: z.record(z.unknown()).optional().describe("setattr on the modifier (e.g. {mode_before:'REPEAT', strength:0.5})."),
+        params: z.record(z.string(), z.unknown()).optional().describe("setattr on the modifier (e.g. {mode_before:'REPEAT', strength:0.5})."),
       },
       handler: passthroughPost("/fcurve/add_modifier"),
     },

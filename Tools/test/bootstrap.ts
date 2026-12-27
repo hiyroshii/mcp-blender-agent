@@ -21,7 +21,7 @@ function repoRoot(): string {
 }
 
 export async function startBlender(opts?: { timeoutMs?: number }): Promise<void> {
-  if (await isBlenderReachable()) return;
+  if (await isBlenderReachable()) throw new Error("Test port already occupied");
   const bin = findBlenderBinary();
   if (!bin) {
     throw new Error(
@@ -34,6 +34,7 @@ export async function startBlender(opts?: { timeoutMs?: number }): Promise<void>
     "import sys",
     `sys.path.insert(0, r"${addonRoot}")`,
     "import BlenderAgent",
+    "assert BlenderAgent.__file__.startswith(sys.path[0]), BlenderAgent.__file__",
     "BlenderAgent.serve_blocking()",
   ].join("\n");
 
@@ -48,8 +49,8 @@ export async function startBlender(opts?: { timeoutMs?: number }): Promise<void>
   const useXvfb = !process.env.DISPLAY && existsSync(xvfbRun);
   const cmd = useXvfb ? xvfbRun : bin;
   const args = useXvfb
-    ? ["-a", bin, "--background", "--python-expr", pyCode]
-    : ["--background", "--python-expr", pyCode];
+    ? ["-a", bin, "--factory-startup", "--background", "--python-expr", pyCode]
+    : ["--factory-startup", "--background", "--python-expr", pyCode];
 
   proc = spawn(cmd, args, {
     env: { ...process.env, BLENDER_AGENT_PORT: process.env.BLENDER_PORT ?? "9877" },
@@ -69,6 +70,7 @@ export async function startBlender(opts?: { timeoutMs?: number }): Promise<void>
 }
 
 export async function stopBlender(): Promise<void> {
+  if (!proc) return;
   try {
     await blenderPost("/server/shutdown", {});
   } catch {

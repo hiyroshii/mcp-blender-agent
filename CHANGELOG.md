@@ -9,6 +9,12 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Fixed - F15.4 Windows dependency and test isolation
+
+- Update MCP SDK and Zod integration, including record schemas and launch arguments.
+- Start integration tests with factory settings, a temporary token and separate ports.
+- Reject an existing bridge and check the loaded add-on path before serving.
+
 ### Fixed — F15.2 Windows validation
 
 - `file_append_data` tracks append provenance across datablocks loaded

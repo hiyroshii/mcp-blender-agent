@@ -1,5 +1,16 @@
 import { defineConfig } from "vitest/config";
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const sandbox = mkdtempSync(join(tmpdir(), "blender-agent-test-"));
+process.on("exit", () => rmSync(sandbox, { recursive: true, force: true }));
+process.env.BLENDER_AGENT_TOKEN = "";
+process.env.BLENDER_AGENT_TOKEN_FILE = join(sandbox, "token");
+process.env.BLENDER_AGENT_ALLOW_EXEC_PYTHON = "0";
+process.env.BLENDER_PORT ||= "21884";
+
 export default defineConfig({
   test: {
     globals: false,

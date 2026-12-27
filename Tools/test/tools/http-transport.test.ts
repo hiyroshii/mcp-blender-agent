@@ -21,7 +21,7 @@ import { startBlender, stopBlender } from "../bootstrap.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TOOLS_DIR = resolve(__dirname, "..", "..");
-const PORT = 9880;
+const PORT = (Number(process.env.BLENDER_PORT) + 3);
 const BASE = `http://127.0.0.1:${PORT}/mcp`;
 
 let proc: ChildProcess;
