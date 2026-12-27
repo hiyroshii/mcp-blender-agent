@@ -9,6 +9,11 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Added - F16 packaged add-on validation
+
+- Package the Windows add-on with tar.exe, excluding Python caches.
+- Verify ZIP contents, MCP tool discovery, object creation and rendering in a disposable Blender process.
+
 ### Fixed - F15.4 Windows dependency and test isolation
 
 - Update MCP SDK and Zod integration, including record schemas and launch arguments.
