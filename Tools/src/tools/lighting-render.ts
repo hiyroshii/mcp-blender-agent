@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { passthroughPost, registerTools } from "../tool-helpers.js";
+import { passthroughImagePost, passthroughPost, registerTools } from "../tool-helpers.js";
 
 const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -29,7 +29,7 @@ export function registerLightTools(server: McpServer): void {
       description: "Set properties on a light's data (energy, color, spot_size, ...).",
       inputSchema: {
         objectName: z.string().describe("Light object."),
-        properties: z.record(z.unknown()).describe("Property assignments."),
+        properties: z.record(z.string(), z.unknown()).describe("Property assignments."),
       },
       handler: passthroughPost("/light/set_property"),
     },
@@ -161,8 +161,18 @@ export function registerRenderTools(server: McpServer): void {
         look: z.string().optional().describe("Contrast look (e.g. 'AgX - Punchy', 'None')."),
         exposure: z.number().optional().describe("Stops of exposure."),
         gamma: z.number().optional().describe("Gamma."),
+        filmTransparent: z.boolean().optional().describe("Transparent background (film)."),
       },
       handler: passthroughPost("/render/set_view_transform"),
+    },
+    {
+      name: "render_get_color_management",
+      description:
+        "Read the scene's color management: display device, view transform, look, exposure, gamma, film transparency and engine — plus the view transforms and looks this Blender actually offers (discovered live, they vary by version/OCIO). Read-only.",
+      inputSchema: {
+        sceneName: z.string().optional().describe("Scene; default = active."),
+      },
+      handler: passthroughPost("/render/get_color_management"),
     },
     {
       name: "render_set_resolution",
@@ -176,6 +186,19 @@ export function registerRenderTools(server: McpServer): void {
       handler: passthroughPost("/render/set_resolution"),
     },
     {
+      name: "render_set_cycles_samples",
+      description:
+        "Set Cycles sampling for the scene: samples (the 4096 default makes CPU previews slow; 16-64 is the preview range), optional denoising and adaptive sampling. Applies to subsequent renders.",
+      inputSchema: {
+        sceneName: z.string().optional().describe("Scene; default = active."),
+        samples: z.number().int().min(1).max(100000).describe("Cycles render samples."),
+        useDenoising: z.boolean().optional().describe("Enable denoising."),
+        useAdaptiveSampling: z.boolean().optional().describe("Enable adaptive sampling."),
+        adaptiveThreshold: z.number().min(0).max(1).optional().describe("Adaptive sampling noise threshold."),
+      },
+      handler: passthroughPost("/render/set_cycles_samples"),
+    },
+    {
       name: "render_render_still",
       description: "Render a single frame and save to filepath.",
       inputSchema: {
@@ -185,8 +208,14 @@ export function registerRenderTools(server: McpServer): void {
           .enum(["PNG", "JPEG", "OPEN_EXR", "OPEN_EXR_MULTILAYER", "TIFF", "TARGA"])
           .optional()
           .describe("File format (default PNG)."),
+        cyclesSamples: z.number().int().min(1).max(100000).optional().describe(
+          "Optional Cycles samples override applied to the scene before rendering.",
+        ),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
+        ),
       },
-      handler: passthroughPost("/render/render_still", { timeoutMs: 300_000 }),
+      handler: passthroughImagePost("/render/render_still", { timeoutMs: 300_000, defaultReturnImage: false }),
     },
     {
       name: "render_render_animation",
@@ -198,6 +227,12 @@ export function registerRenderTools(server: McpServer): void {
           .enum(["PNG", "JPEG", "OPEN_EXR", "OPEN_EXR_MULTILAYER", "TIFF", "TARGA"])
           .optional()
           .describe("File format (default PNG)."),
+        cyclesSamples: z.number().int().min(1).max(100000).optional().describe(
+          "Optional Cycles samples override applied to the scene before rendering.",
+        ),
+        returnImage: z.boolean().optional().describe(
+          "Return the produced image as a native MCP image block in addition to saving it to disk. Default true for vision tools, false for render_render_still. Set false for text-only results.",
+        ),
       },
       handler: passthroughPost("/render/render_animation", { timeoutMs: 900_000 }),
     },

@@ -5,6 +5,7 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,7 +21,7 @@ function repoRoot(): string {
 }
 
 export async function startBlender(opts?: { timeoutMs?: number }): Promise<void> {
-  if (await isBlenderReachable()) return;
+  if (await isBlenderReachable()) throw new Error("Test port already occupied");
   const bin = findBlenderBinary();
   if (!bin) {
     throw new Error(
@@ -33,10 +34,25 @@ export async function startBlender(opts?: { timeoutMs?: number }): Promise<void>
     "import sys",
     `sys.path.insert(0, r"${addonRoot}")`,
     "import BlenderAgent",
+    "assert BlenderAgent.__file__.startswith(sys.path[0]), BlenderAgent.__file__",
     "BlenderAgent.serve_blocking()",
   ].join("\n");
 
-  proc = spawn(bin, ["--background", "--python-expr", pyCode], {
+  // Phase 14.1: on a display-less Linux host, launch Blender under
+  // Xvfb when available. EEVEE has no safe GL context path in plain
+  // background mode (it aborts the process without EGL, and EGL
+  // presence alone does not guarantee a working context — Blender
+  // 5.3.1 fails with EGL_BAD_MATCH on Mesa surfaceless). Under Xvfb
+  // the GLX path renders EEVEE on both supported Blender versions,
+  // which is what the addon's capability probe keys on (DISPLAY).
+  const xvfbRun = "/usr/bin/xvfb-run";
+  const useXvfb = !process.env.DISPLAY && existsSync(xvfbRun);
+  const cmd = useXvfb ? xvfbRun : bin;
+  const args = useXvfb
+    ? ["-a", bin, "--factory-startup", "--background", "--python-expr", pyCode]
+    : ["--factory-startup", "--background", "--python-expr", pyCode];
+
+  proc = spawn(cmd, args, {
     env: { ...process.env, BLENDER_AGENT_PORT: process.env.BLENDER_PORT ?? "9877" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -54,6 +70,7 @@ export async function startBlender(opts?: { timeoutMs?: number }): Promise<void>
 }
 
 export async function stopBlender(): Promise<void> {
+  if (!proc) return;
   try {
     await blenderPost("/server/shutdown", {});
   } catch {

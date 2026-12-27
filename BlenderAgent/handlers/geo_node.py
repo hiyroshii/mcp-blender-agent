@@ -49,7 +49,9 @@ def geo_node_group_create(body: dict[str, Any]) -> dict[str, Any]:
         ng.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
         ng.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
         n_in = ng.nodes.new("NodeGroupInput")
+        n_in.name = "Group Input"
         n_out = ng.nodes.new("NodeGroupOutput")
+        n_out.name = "Group Output"
         n_in.location = (-200, 0)
         n_out.location = (200, 0)
         ng.links.new(n_in.outputs[0], n_out.inputs[0])
@@ -89,8 +91,15 @@ def geo_node_connect(body: dict[str, Any]) -> dict[str, Any]:
     t_n = tree.nodes.get(body.get("toNodeName"))
     if f_n is None or t_n is None:
         raise NodeNotFoundError("from or to node not found")
-    f_s = f_n.outputs.get(body.get("fromSocketName"))
-    t_s = t_n.inputs.get(body.get("toSocketName"))
+    from_socket = body.get("fromSocketName")
+    to_socket = body.get("toSocketName")
+    f_s = f_n.outputs.get(from_socket)
+    t_s = t_n.inputs.get(to_socket)
+    # Blender 5.3 exposes geometry sockets with their node-specific labels
+    # (for example "Points"), while older recipes call this input "Mesh".
+    # Resolve only that geometry-semantic alias; keep all other socket names exact.
+    if t_s is None and to_socket in {"Mesh", "Geometry"}:
+        t_s = next((socket for socket in t_n.inputs if socket.type == "GEOMETRY"), None)
     if f_s is None or t_s is None:
         raise InvalidInputError("from or to socket not found")
     with composite_undo(f"geo_node_connect:{f_n.name}->{t_n.name}"):

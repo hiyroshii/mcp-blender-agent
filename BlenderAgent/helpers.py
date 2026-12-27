@@ -12,10 +12,22 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional, TypeVar
 
 logger = logging.getLogger("BlenderAgent.helpers")
+
+
+def exec_python_allowed() -> bool:
+    """Single source of truth for the exec_python gate (ADR-008).
+
+    Used by the exec handler itself AND by /server/status, so the
+    reported permission always matches the effective one.
+    """
+    return os.environ.get("BLENDER_AGENT_ALLOW_EXEC_PYTHON", "").lower() in {
+        "1", "true", "yes", "on",
+    }
 
 T = TypeVar("T")
 
@@ -254,6 +266,21 @@ def with_3dview_context() -> Iterator[dict[str, Any]]:
     mode there may be no window; we fall back to creating a synthetic override.
     """
     import bpy  # type: ignore
+
+    if bpy.app.background:
+        # Background mode DOES expose a window with a VIEW_3D area,
+        # but its region carries no valid runtime view data:
+        # handing it to transform-family operators via temp_override
+        # SEGFAULTS Blender 4.2.9 (extrude_region_move, confirmed by
+        # isolated probes; 5.3.1 tolerates it). The minimal
+        # scene/view_layer override is the safe background context.
+        override = {
+            "scene": bpy.context.scene,
+            "view_layer": bpy.context.view_layer,
+        }
+        with bpy.context.temp_override(**override):
+            yield override
+        return
 
     override: dict[str, Any] = {}
     found = False

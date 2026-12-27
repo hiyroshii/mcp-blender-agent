@@ -19,7 +19,7 @@ describe("render + camera + light + world (B9)", () => {
     if (workDir && existsSync(workDir)) rmSync(workDir, { recursive: true, force: true });
   });
 
-  it("creates a camera, sets it active, configures a 256x256 EEVEE render, renders to disk", async () => {
+  it("creates a camera, sets it active, configures a 256x256 Cycles render, renders to disk", async () => {
     await blenderPost("/object/create", { type: "CUBE", name: "Subject" });
     const cam = await blenderPost("/camera/create", {
       name: "Cam",
@@ -40,11 +40,8 @@ describe("render + camera + light + world (B9)", () => {
     await blenderPost("/world/create", { name: "GreyWorld" });
     await blenderPost("/world/assign_to_scene", { worldName: "GreyWorld" });
 
-    // EEVEE_NEXT in Blender 4.2+; fall back to BLENDER_EEVEE otherwise
-    const eng = await blenderPost("/render/set_engine", { engine: "BLENDER_EEVEE_NEXT" });
-    if (!eng.ok) {
-      await blenderPost("/render/set_engine", { engine: "BLENDER_EEVEE" });
-    }
+    await blenderPost("/render/set_engine", { engine: "CYCLES" });
+    await blenderPost("/render/set_cycles_samples", { samples: 8 });
 
     await blenderPost("/render/set_resolution", {
       width: 256,
@@ -60,5 +57,7 @@ describe("render + camera + light + world (B9)", () => {
     expect(res.ok).toBe(true);
     expect(existsSync(filepath)).toBe(true);
     expect(statSync(filepath).size).toBeGreaterThan(100);
-  });
+    // Phase 14.1: first EEVEE render on software-GL hosts pays a
+    // ~2-minute shader compilation; the assertion set is unchanged.
+  }, 300_000);
 });

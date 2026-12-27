@@ -15,9 +15,13 @@ import logging
 import os
 import queue
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Optional
+
+from . import security
+from .helpers import exec_python_allowed
 
 logger = logging.getLogger("BlenderAgent.server")
 
@@ -39,6 +43,61 @@ _drain_registered = False
 # so a slow-but-legitimate render does not get killed mid-flight and wedge the
 # main thread for every request that follows it.
 _DEFAULT_HANDLER_TIMEOUT = 30.0
+
+
+# Phase 11: budgets are configurable without code edits.
+# BLENDER_AGENT_DEFAULT_TIMEOUT_S replaces the default budget;
+# BLENDER_AGENT_LONG_TIMEOUT_S replaces the budget of every route
+# declared heavy (decorator timeout above the built-in default).
+# Invalid or non-positive values are ignored with a warning — a
+# typo must never keep the server from starting.
+def _env_timeout(name: str) -> float | None:
+    raw = os.environ.get(name)
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        logger.warning("ignoring non-numeric %s=%r", name, raw)
+        return None
+    if value <= 0:
+        logger.warning("ignoring non-positive %s=%r", name, raw)
+        return None
+    return value
+
+
+_BASE_DEFAULT_TIMEOUT = _DEFAULT_HANDLER_TIMEOUT
+_DEFAULT_HANDLER_TIMEOUT = _env_timeout("BLENDER_AGENT_DEFAULT_TIMEOUT_S") or _BASE_DEFAULT_TIMEOUT
+_LONG_HANDLER_TIMEOUT = _env_timeout("BLENDER_AGENT_LONG_TIMEOUT_S")
+
+
+def _effective_timeout(key: tuple[str, str]) -> float:
+    declared = _handler_timeouts.get(key)
+    if declared is None:
+        return _DEFAULT_HANDLER_TIMEOUT
+    if _LONG_HANDLER_TIMEOUT is not None and declared > _BASE_DEFAULT_TIMEOUT:
+        return _LONG_HANDLER_TIMEOUT
+    return declared
+
+
+# Phase 11: the operation currently occupying the main thread.
+# Written by the HTTP thread at dispatch and cleared when the call
+# returns; read by GET /server/operation WITHOUT queueing behind
+# the operation itself, so a client can always learn what is
+# running, since when, and under which budget. Plain dict + lock:
+# no bpy access happens here, so the HTTP thread can serve it
+# while the main thread is blocked inside a render.
+_operation_lock = threading.Lock()
+_current_operation: dict[str, Any] | None = None
+
+
+def _operation_snapshot() -> dict[str, Any]:
+    with _operation_lock:
+        op = dict(_current_operation) if _current_operation else None
+    if op is None:
+        return {"busy": False, "operation": None}
+    op["elapsedSeconds"] = round(time.time() - op["startedAt"], 3)
+    return {"busy": True, "operation": op}
 
 
 # ----------------------------------------------------------------------------
@@ -162,6 +221,18 @@ class _RequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def _dispatch(self, method: str) -> None:
+        # Phase 1 hardening: internal token + Origin/Host defence run
+        # before any routing, so unauthenticated callers learn nothing.
+        try:
+            security.check_request(self.headers)
+        except security.SecurityError as exc:
+            self._send_json(exc.status, {
+                "ok": False,
+                "errorCode": exc.error_code,
+                "message": str(exc),
+            })
+            return
+
         key = (method, self.path)
         fn = _handlers.get(key)
         if fn is None:
@@ -174,6 +245,13 @@ class _RequestHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", "0") or "0")
+            if length > security.max_body_bytes():
+                self._send_json(413, {
+                    "ok": False,
+                    "errorCode": "PAYLOAD_TOO_LARGE",
+                    "message": f"Request body exceeds {security.max_body_bytes()} bytes.",
+                })
+                return
             raw = self.rfile.read(length) if length > 0 else b""
             body: dict[str, Any] = json.loads(raw) if raw else {}
         except (ValueError, json.JSONDecodeError) as exc:
@@ -185,13 +263,49 @@ class _RequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            timeout = _handler_timeouts.get(key, _DEFAULT_HANDLER_TIMEOUT)
+            security.guard_body_paths(body)
+        except security.PathNotAllowedError as exc:
+            self._send_json(403, {
+                "ok": False,
+                "errorCode": exc.error_code,
+                "message": str(exc),
+            })
+            return
+
+        # Phase 11: the operation poll is answered HERE, from the
+        # HTTP thread, never queued behind the operation it reports
+        # on — otherwise it could never answer during a long render.
+        if key == ("GET", "/server/operation"):
+            self._send_json(200, {"ok": True, "data": _operation_snapshot()})
+            return
+
+        global _current_operation
+        timeout = _effective_timeout(key)
+        record = {
+            "method": method,
+            "path": self.path,
+            "startedAt": time.time(),
+            "timeoutSeconds": timeout,
+        }
+        with _operation_lock:
+            _current_operation = record
+        try:
             result = _run_on_main_thread(lambda: fn(body), timeout=timeout)
         except TimeoutError as exc:
+            # The wait is abandoned, NOT the operation: a blocking
+            # bpy call cannot be cancelled from another thread. It
+            # keeps the main thread until it finishes, and the
+            # server answers again after that. Saying so plainly
+            # keeps clients from mistaking this for a kill.
             self._send_json(504, {
                 "ok": False,
                 "errorCode": "BLENDER_TIMEOUT",
-                "message": str(exc),
+                "message": (
+                    f"{exc}. The operation itself is not cancelled: it keeps "
+                    "running on Blender's main thread and the server answers "
+                    "again once it completes. Poll GET /server/operation for "
+                    "its state."
+                ),
             })
             return
         except BaseException as exc:  # noqa: BLE001
@@ -204,6 +318,10 @@ class _RequestHandler(BaseHTTPRequestHandler):
                 "message": str(exc),
             })
             return
+        finally:
+            with _operation_lock:
+                if _current_operation is record:
+                    _current_operation = None
 
         # Success
         if not isinstance(result, dict):
@@ -279,6 +397,13 @@ def start() -> None:
 
     _import_handlers()
 
+    # Phase 1: ensure the internal token exists (creates the 0600
+    # token file on first run) before accepting any request.
+    security.get_token()
+    security.ensure_workspace()
+    if not security.file_guard_enabled():
+        logger.warning("BLENDER_AGENT_FILE_GUARD=0 — file path guard disabled")
+
     port = _get_port()
     _shutdown_event.clear()
     _server = ThreadingHTTPServer(("127.0.0.1", port), _RequestHandler)
@@ -323,12 +448,29 @@ def _server_status(_body: dict[str, Any]) -> dict[str, Any]:
             "scene": bpy.context.scene.name if bpy.context.scene else None,
             "mode": "blender-agent",
             "addonVersion": "0.0.1",
-            "execPythonAllowed": os.environ.get("BLENDER_AGENT_ALLOW_EXEC") == "1",
+            "execPythonAllowed": exec_python_allowed(),
+            "internalAuth": True,
+            "timeouts": {
+                "defaultSeconds": _DEFAULT_HANDLER_TIMEOUT,
+                "longSeconds": _LONG_HANDLER_TIMEOUT,
+            },
         },
         "refs": {
             "sceneName": bpy.context.scene.name if bpy.context.scene else "",
         },
     }
+
+
+@handler("GET", "/server/operation")
+def _server_operation(_body: dict[str, Any]) -> dict[str, Any]:
+    """What is running on the main thread right now (Phase 11).
+
+    Registered for discoverability, but _dispatch answers this
+    route directly from the HTTP thread: queueing it behind the
+    operation it reports on would make it useless during exactly
+    the long operations it exists for.
+    """
+    return {"ok": True, "data": _operation_snapshot()}
 
 
 @handler("POST", "/server/shutdown")
@@ -496,8 +638,14 @@ def _server_reload(_body: dict[str, Any]) -> dict[str, Any]:
     import importlib
     import sys as _sys
 
-    # Snapshot built-in /server/* handlers so we don't lose them when wiping.
-    builtin = {k: v for k, v in _handlers.items() if k[1].startswith("/server/")}
+    # Snapshot the handlers registered by this module itself (the /server/*
+    # builtins, plus /batch) so we don't lose them when wiping. Keying on
+    # the path prefix alone dropped /batch on every reload; keying on the
+    # registering module covers every route server.py owns.
+    builtin = {
+        k: v for k, v in _handlers.items()
+        if k[1].startswith("/server/") or getattr(v, "__module__", "") == __name__
+    }
 
     # Wipe so duplicate registration doesn't trip
     _handlers.clear()

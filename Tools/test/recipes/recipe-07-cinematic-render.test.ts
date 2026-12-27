@@ -10,7 +10,7 @@ import { blenderPost, startBlender, stopBlender } from "../bootstrap.js";
  * Recipe 7 — cinematic_render_sequence
  *
  * Full chain:
- *   scene + EEVEE engine + tiny output config (we use 64x64 / 2 frames so the
+ *   scene + Cycles engine + tiny output config (we use 64x64 / 2 frames so the
  *     test actually finishes in CI)
  *   -> 3 lights (Area key, Area fill, Spot rim) with shape/size tweaks
  *   -> 2 cameras with DOF + clipping; active camera = wide
@@ -19,9 +19,8 @@ import { blenderPost, startBlender, stopBlender } from "../bootstrap.js";
  *   -> render still + render animation (2 frames, PNG)
  *
  * Notes:
- *   - We don't use Cycles here (slow + needs GPU); render_set_engine ranges
- *     over the EEVEE alias both 4.2 ("BLENDER_EEVEE_NEXT") and 5.x ("BLENDER_EEVEE")
- *     so the same call works on either.
+ *   - Cycles CPU is used so this recipe stays portable in background mode
+ *     without weakening the addon's EEVEE graphics-context guard.
  *   - We avoid CompositorNodeComposite (removed in 5.x); CompositorNodeBrightContrast
  *     is the tail of the chain.
  *   - HDRI/world environment is deliberately out of scope (no fixture file).
@@ -56,9 +55,10 @@ describe("Recipe 7 — cinematic_render_sequence", () => {
 
     const engine = await blenderPost<{ engine: string }>("/render/set_engine", {
       sceneName,
-      engine: "BLENDER_EEVEE",
+      engine: "CYCLES",
     });
     expect(engine.ok).toBe(true);
+    await blenderPost("/render/set_cycles_samples", { sceneName, samples: 4 });
 
     // 2. Render output — tiny size so the actual render finishes fast.
     const renderDir = join(workDir, "render");

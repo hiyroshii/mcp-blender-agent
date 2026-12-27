@@ -79,6 +79,8 @@ def shader_node_set_input_value(body: dict[str, Any]) -> dict[str, Any]:
         except (ValueError, TypeError):
             pass
     node = tree.nodes.get(node_name)
+    if node is None and node_name == "Principled BSDF":
+        node = next((item for item in tree.nodes if item.bl_idname == "ShaderNodeBsdfPrincipled"), None)
     if node is None:
         raise NodeNotFoundError(f"node {node_name!r} not found")
     inp = node.inputs.get(socket) if isinstance(socket, str) else node.inputs[int(socket)]
@@ -106,8 +108,14 @@ def shader_node_connect(body: dict[str, Any]) -> dict[str, Any]:
     to_socket = body.get("toSocketName")
     if not all([from_node, from_socket, to_node, to_socket]):
         raise InvalidInputError("fromNodeName, fromSocketName, toNodeName, toSocketName required")
-    n_from = tree.nodes.get(from_node)
-    n_to = tree.nodes.get(to_node)
+    def _resolve_node(name: str) -> Any:
+        node = tree.nodes.get(name)
+        if node is None and name == "Principled BSDF":
+            node = next((item for item in tree.nodes if item.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+        return node
+
+    n_from = _resolve_node(from_node)
+    n_to = _resolve_node(to_node)
     if n_from is None or n_to is None:
         raise NodeNotFoundError(f"nodes not found: {from_node!r} or {to_node!r}")
     out = n_from.outputs.get(from_socket)
@@ -144,6 +152,130 @@ def shader_node_remove(body: dict[str, Any]) -> dict[str, Any]:
     with composite_undo(f"shader_node_remove:{name}"):
         tree.nodes.remove(node)
     return {"ok": True, "data": {"removed": name}}
+
+
+def serialize_socket_value(socket: Any) -> Any:
+    """Serialize a socket's default value by socket type (Phase 7).
+
+    Socket names and availability vary across Blender versions and
+    node types — this MCP discovers them at runtime instead of
+    hard-coding names (the battery-4.2 'Sheen Tint' lesson).
+    """
+    socket_type = getattr(socket, "type", "")
+    if not hasattr(socket, "default_value"):
+        return None
+    value = socket.default_value
+    try:
+        if socket_type == "VALUE":
+            return float(value)
+        if socket_type in ("RGBA",):
+            return [float(value[0]), float(value[1]), float(value[2]), float(value[3])]
+        if socket_type in ("VECTOR",):
+            return [float(value[0]), float(value[1]), float(value[2])]
+        if socket_type == "INT":
+            return int(value)
+        if socket_type == "BOOLEAN":
+            return bool(value)
+        if socket_type == "STRING":
+            return str(value)
+    except (TypeError, ValueError, IndexError):
+        return None
+    return None
+
+
+def describe_socket(socket: Any, is_input: bool) -> dict[str, Any]:
+    linked_from = None
+    if is_input and socket.links:
+        link = socket.links[0]
+        linked_from = {"node": link.from_node.name, "socket": link.from_socket.name}
+    linked_to = None
+    if not is_input and socket.links:
+        linked_to = [
+            {"node": link.to_node.name, "socket": link.to_socket.name} for link in socket.links
+        ]
+    return {
+        "name": socket.name,
+        "identifier": socket.identifier,
+        "type": getattr(socket, "type", ""),
+        "defaultValue": serialize_socket_value(socket),
+        "isLinked": bool(socket.links),
+        "linkedFrom": linked_from,
+        "linkedTo": linked_to,
+        "enabled": bool(getattr(socket, "enabled", True)),
+    }
+
+
+def describe_node_properties(node: Any) -> dict[str, Any]:
+    """Discover settable node properties and enum options at runtime."""
+    props: dict[str, Any] = {}
+    try:
+        rna_props = node.bl_rna.properties
+    except Exception:  # noqa: BLE001
+        return props
+    for prop in rna_props:
+        if prop.is_readonly or prop.identifier in {"rna_type", "name", "location"}:
+            continue
+        entry: dict[str, Any] = {"type": prop.type}
+        try:
+            value = getattr(node, prop.identifier)
+        except Exception:  # noqa: BLE001
+            continue
+        if prop.type == "ENUM":
+            entry["value"] = value
+            entry["options"] = [item.identifier for item in prop.enum_items]
+        elif prop.type in ("FLOAT", "INT", "BOOLEAN", "STRING") and not hasattr(value, "__len__"):
+            entry["value"] = value
+        elif hasattr(value, "__len__") and len(value) <= 4:
+            # FLOAT_ARRAY — and traps like the node UI `color` property,
+            # whose RNA type reports as FLOAT but whose value is a
+            # mathutils Color (found in Phase 7 testing: it crashed
+            # JSON serialization). Serialize any short numeric
+            # sequence as floats.
+            try:
+                entry["value"] = [float(v) for v in value]
+            except (TypeError, ValueError):
+                continue
+        else:
+            continue
+        props[prop.identifier] = entry
+    return props
+
+
+@handler("POST", "/shader_node/inspect")
+def shader_node_inspect(body: dict[str, Any]) -> dict[str, Any]:
+    """Dynamic socket + property discovery for shader nodes (Phase 7).
+
+    Body: {materialName|worldName|nodeGroupName, nodeName?: str}
+    Without nodeName, returns every node with its sockets — the map
+    an agent needs before connecting or setting anything. Socket
+    names are discovered from the running Blender, never assumed.
+    """
+    tree = _resolve_tree(body)
+    node_name = body.get("nodeName")
+    if node_name:
+        node = tree.nodes.get(node_name)
+        if node is None and node_name == "Principled BSDF":
+            node = next((item for item in tree.nodes if item.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+        if node is None:
+            raise NodeNotFoundError(f"Node {node_name!r} not found in tree")
+        nodes = [node]
+    else:
+        nodes = list(tree.nodes)
+    described = [
+        {
+            "name": n.name,
+            "type": n.bl_idname,
+            "label": n.label,
+            "inputs": [describe_socket(s, True) for s in n.inputs],
+            "outputs": [describe_socket(s, False) for s in n.outputs],
+            "properties": describe_node_properties(n),
+        }
+        for n in nodes
+    ]
+    return {
+        "ok": True,
+        "data": {"nodes": described, "count": len(described)},
+    }
 
 
 @handler("POST", "/shader_node/list")

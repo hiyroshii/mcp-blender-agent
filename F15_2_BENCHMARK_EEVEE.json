@@ -1,0 +1,59 @@
+﻿[
+    {
+        "engine":  "EEVEE",
+        "resolution":  "640x360",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  11.986,
+                        "subsequent":  [
+                                           2.7532,
+                                           1.7826
+                                       ]
+                    },
+        "peakRamBytes":  2158833664,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  32
+                    },
+        "hipDevices":  null,
+        "detail":  null
+    },
+    {
+        "engine":  "EEVEE",
+        "resolution":  "768x1024",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  11.3461,
+                        "subsequent":  [
+                                           3.6706,
+                                           2.5783
+                                       ]
+                    },
+        "peakRamBytes":  2166611968,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  32
+                    },
+        "hipDevices":  null,
+        "detail":  null
+    },
+    {
+        "engine":  "EEVEE",
+        "resolution":  "1344x1792",
+        "status":  "ok",
+        "seconds":  {
+                        "first":  14.0153,
+                        "subsequent":  [
+                                           5.9473,
+                                           6.4386
+                                       ]
+                    },
+        "peakRamBytes":  2488832000,
+        "quality":  {
+                        "rendered":  true,
+                        "samples":  32
+                    },
+        "hipDevices":  null,
+        "detail":  null
+    }
+]

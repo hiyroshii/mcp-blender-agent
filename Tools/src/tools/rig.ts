@@ -367,7 +367,7 @@ export function registerConstraintTools(server: McpServer): void {
         name: z.string().optional().describe("Constraint name."),
         targetObjectName: z.string().optional().describe("Target object name."),
         targetBoneName: z.string().optional().describe("Target bone (subtarget)."),
-        params: z.record(z.unknown()).optional().describe("Property assignments."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Property assignments."),
       },
       handler: passthroughPost("/bone/add_constraint"),
     },
@@ -405,7 +405,7 @@ export function registerConstraintTools(server: McpServer): void {
         influence: z.number().min(0).max(1).optional(),
         targetObjectName: z.string().nullable().optional().describe("New target object (null = clear)."),
         targetBoneName: z.string().nullable().optional().describe("New subtarget bone (null = clear)."),
-        params: z.record(z.unknown()).optional().describe("Per-type attributes (chain_count, use_x, etc)."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Per-type attributes (chain_count, use_x, etc)."),
       },
       handler: passthroughPost("/bone/update_constraint"),
     },
@@ -417,7 +417,7 @@ export function registerConstraintTools(server: McpServer): void {
         type: z.string().describe("Constraint type."),
         name: z.string().optional().describe("Constraint name."),
         targetObjectName: z.string().optional().describe("Target object."),
-        params: z.record(z.unknown()).optional().describe("Property assignments."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Property assignments."),
       },
       handler: passthroughPost("/object/add_constraint"),
     },
@@ -446,7 +446,7 @@ export function registerConstraintTools(server: McpServer): void {
         mute: z.boolean().optional(),
         influence: z.number().min(0).max(1).optional(),
         targetObjectName: z.string().nullable().optional(),
-        params: z.record(z.unknown()).optional(),
+        params: z.record(z.string(), z.unknown()).optional(),
       },
       handler: passthroughPost("/object/update_constraint"),
     },
@@ -510,7 +510,7 @@ export function registerDriverTools(server: McpServer): void {
         arrayIndex: z.number().int().optional().describe("Array index (default -1)."),
         expression: z.string().optional().describe("Python expression (default 'var')."),
         variables: z
-          .array(z.record(z.unknown()))
+          .array(z.record(z.string(), z.unknown()))
           .optional()
           .describe("Driver variables: name, type, targetObjectName, dataPath, transformType, transformSpace."),
       },
@@ -559,6 +559,78 @@ export function registerVertexGroupTools(server: McpServer): void {
         vertexGroupName: z.string().describe("Vertex group to delete."),
       },
       handler: passthroughPost("/vertex_group/delete"),
+    },
+    {
+      name: "vertex_group_inspect_weights",
+      description:
+        "Audit a mesh's skinning weights (Phase 8): per-group stats plus unweighted vertices, unnormalized sums, orphan groups (no matching deform bone) and bones without groups. Read-only — run before and after weight work.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        armatureName: z.string().optional().describe("Armature. Omit to use the mesh's Armature modifier."),
+        tolerance: z.number().positive().optional().describe("Normalization tolerance (default 0.001)."),
+      },
+      handler: passthroughPost("/vertex_group/inspect_weights"),
+    },
+    {
+      name: "vertex_group_set_weights",
+      description:
+        "Batch-assign skinning weights (Phase 8): entries of {vertexIndex, groupName, weight} with REPLACE/ADD/SUBTRACT. Everything is validated before anything applies (indices, groups, weights in [0,1]); duplicates keep the last value. Indices are positional at call time.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        mode: z.enum(["REPLACE", "ADD", "SUBTRACT"]).optional().describe("Default REPLACE."),
+        entries: z
+          .array(
+            z.object({
+              vertexIndex: z.number().int(),
+              groupName: z.string(),
+              weight: z.number().min(0).max(1),
+            }),
+          )
+          .min(1)
+          .describe("Weight entries."),
+      },
+      handler: passthroughPost("/vertex_group/set_weights"),
+    },
+    {
+      name: "vertex_group_normalize_all",
+      description:
+        "Normalize every vertex's weights to sum 1 (Phase 8), reporting the unnormalized count before and after.",
+      inputSchema: {
+        objectName: z.string().describe("Mesh object."),
+        lockActive: z.boolean().optional().describe("Keep the active group unchanged (default false)."),
+      },
+      handler: passthroughPost("/vertex_group/normalize_all"),
+    },
+    {
+      name: "vertex_group_transfer_weights",
+      description:
+        "Transfer weights between meshes by nearest vertex (Phase 8, KDTree — deterministic, no operators). For imported meshes and retargeting rigs. Nearest-vertex is a starting point on very different topologies: validate with vertex_group_inspect_weights and armature_validate_deformation.",
+      inputSchema: {
+        sourceName: z.string().describe("Mesh with the weights."),
+        targetName: z.string().describe("Mesh receiving the weights."),
+        createGroups: z.boolean().optional().describe("Create missing groups on the target (default true)."),
+      },
+      handler: passthroughPost("/vertex_group/transfer_weights"),
+    },
+    {
+      name: "armature_validate_deformation",
+      description:
+        "Validate REAL deformation (Phase 8): pose each listed bone, read the evaluated mesh, and report displacement stats, vertices weighted >= 0.5 to the bone that did NOT move (disconnected influence), excessive displacement and NaNs. The original pose is always restored.",
+      inputSchema: {
+        objectName: z.string().describe("Skinned mesh object."),
+        armatureName: z.string().optional().describe("Armature. Omit to use the mesh's Armature modifier."),
+        poses: z
+          .array(
+            z.object({
+              boneName: z.string(),
+              rotationEuler: z.tuple([z.number(), z.number(), z.number()]),
+            }),
+          )
+          .min(1)
+          .describe("Bones to pose-test, one at a time from the saved pose."),
+        excessiveThreshold: z.number().positive().optional().describe("Displacement flagged as excessive (default 1.0)."),
+      },
+      handler: passthroughPost("/armature/validate_deformation"),
     },
   ]);
 }

@@ -6,9 +6,9 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
-import { platform } from "node:os";
-import { resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir, platform } from "node:os";
+import { join, resolve } from "node:path";
 
 import type { BlenderResponse } from "./types.js";
 
@@ -21,6 +21,39 @@ let guiProcess: ChildProcess | null = null;
 
 function baseUrl(): string {
   return `http://${DEFAULT_HOST}:${DEFAULT_PORT}`;
+}
+
+/**
+ * Internal bridge token (Phase 1 hardening). Resolved exactly like the
+ * addon does: env BLENDER_AGENT_TOKEN first, then the token file
+ * (BLENDER_AGENT_TOKEN_FILE or ~/.blender-agent/token). The addon
+ * creates the file on first start; misses are not cached so a bridge
+ * that starts before Blender picks the token up once it exists.
+ */
+let cachedToken: string | null = null;
+export function resolveBridgeToken(): string | null {
+  if (cachedToken) return cachedToken;
+  const envToken = process.env.BLENDER_AGENT_TOKEN?.trim();
+  if (envToken) {
+    cachedToken = envToken;
+    return cachedToken;
+  }
+  const file = process.env.BLENDER_AGENT_TOKEN_FILE ?? join(homedir(), ".blender-agent", "token");
+  try {
+    const value = readFileSync(file, "utf-8").trim();
+    if (value) {
+      cachedToken = value;
+      return cachedToken;
+    }
+  } catch {
+    // Token file not created yet — Blender may not have started.
+  }
+  return null;
+}
+
+function authHeaders(): Record<string, string> {
+  const token = resolveBridgeToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export class BlenderBridgeError extends Error {
@@ -50,7 +83,7 @@ async function request<T>(
   try {
     response = await fetch(url, {
       method,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders() },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
@@ -111,7 +144,7 @@ export async function blenderPost<T>(
 
 export async function isBlenderReachable(): Promise<boolean> {
   try {
-    const res = await fetch(`${baseUrl()}/server/status`);
+    const res = await fetch(`${baseUrl()}/server/status`, { headers: authHeaders() });
     return res.ok;
   } catch {
     return false;
@@ -168,8 +201,13 @@ export async function ensureBlenderRunning(opts?: { timeoutMs?: number }): Promi
       `sys.path.insert(0, r"${resolve(process.cwd(), "..")}")\n` +
       "import BlenderAgent\nBlenderAgent.serve_blocking()\n",
   ];
+  const token = resolveBridgeToken();
   headlessProcess = spawn(bin, args, {
-    env: { ...process.env, BLENDER_AGENT_ADDON_PATH: addonPath },
+    env: {
+      ...process.env,
+      BLENDER_AGENT_ADDON_PATH: addonPath,
+      ...(token ? { BLENDER_AGENT_TOKEN: token } : {}),
+    },
     stdio: ["ignore", "pipe", "pipe"],
     detached: false,
   });
@@ -236,8 +274,14 @@ export async function launchBlenderGui(
   if (opts?.blendFile) args.push(opts.blendFile);
   args.push("--python-expr", guiBootstrap());
 
+  const guiToken = resolveBridgeToken();
   guiProcess = spawn(bin, args, {
-    env: { ...process.env, BLENDER_AGENT_REPO: repo, BLENDER_AGENT_PORT: String(DEFAULT_PORT) },
+    env: {
+      ...process.env,
+      BLENDER_AGENT_REPO: repo,
+      BLENDER_AGENT_PORT: String(DEFAULT_PORT),
+      ...(guiToken ? { BLENDER_AGENT_TOKEN: guiToken } : {}),
+    },
     stdio: "ignore",
     detached: true,
   });

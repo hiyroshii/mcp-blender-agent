@@ -17,7 +17,7 @@ export function registerModifierTools(server: McpServer): void {
         objectName: z.string().describe("Object to receive the modifier."),
         type: z.string().describe("Modifier type — bpy ModifierType enum value."),
         name: z.string().optional().describe("Modifier name (defaults to type)."),
-        params: z.record(z.unknown()).optional().describe("Property assignments after creation."),
+        params: z.record(z.string(), z.unknown()).optional().describe("Property assignments after creation."),
       },
       handler: passthroughPost("/modifier/add"),
     },
@@ -27,7 +27,7 @@ export function registerModifierTools(server: McpServer): void {
       inputSchema: {
         objectName: z.string().describe("Object."),
         modifierName: z.string().describe("Modifier name."),
-        properties: z.record(z.unknown()).describe("Property->value map."),
+        properties: z.record(z.string(), z.unknown()).describe("Property->value map."),
       },
       handler: passthroughPost("/modifier/set_property"),
     },
@@ -54,6 +54,13 @@ export function registerModifierTools(server: McpServer): void {
       description: "List modifiers on an object.",
       inputSchema: { objectName: z.string().describe("Object.") },
       handler: passthroughPost("/modifier/list"),
+    },
+    {
+      name: "modifier_inspect",
+      description:
+        "Full modifier stack with scalar properties per modifier (type, visibility, levels, widths) plus the depsgraph-evaluated mesh counts and dimensions — verify what the stack actually produces.",
+      inputSchema: { objectName: z.string().describe("Object.") },
+      handler: passthroughPost("/modifier/inspect"),
     },
     {
       name: "modifier_reorder",

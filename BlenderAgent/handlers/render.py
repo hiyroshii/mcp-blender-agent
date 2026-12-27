@@ -2,15 +2,40 @@
 
 from __future__ import annotations
 
+import math
+
 import os
 from typing import Any
 
+from ..environment import eevee_safe, is_eevee_engine
 from ..helpers import (
+    BlenderAgentError,
     InvalidInputError,
     composite_undo,
     get_scene,
 )
 from ..server import handler
+
+
+def _assert_engine_safe(scene) -> None:
+    """Refuse EEVEE renders that would abort this process.
+
+    On a headless host without EGL, an EEVEE render does not fail politely —
+    the graphics stack aborts and the whole Blender session dies with it.
+    Cycles is never forced on the caller; the structured error tells the
+    agent to pick a safe engine explicitly.
+    """
+    engine = scene.render.engine
+    if is_eevee_engine(engine) and not eevee_safe():
+        raise BlenderAgentError(
+            f"Refusing to render with {engine}: this Blender is running in "
+            "background mode without a display, where EEVEE has no safe "
+            "GL context path and can abort the process. Run Blender "
+            "under a display (a GUI session, or Xvfb on a server), set "
+            "the scene engine to CYCLES (render_set_engine), or use "
+            "vision_render_preview, which renders with Cycles.",
+            error_code="EEVEE_UNSAFE_ENVIRONMENT",
+        )
 
 
 @handler("POST", "/render/set_engine")
@@ -45,6 +70,53 @@ def render_set_engine(body: dict[str, Any]) -> dict[str, Any]:
             "refs": {"sceneName": scene.name}}
 
 
+@handler("POST", "/render/set_cycles_samples")
+def render_set_cycles_samples(body: dict[str, Any]) -> dict[str, Any]:
+    """Configure Cycles sampling for the scene.
+
+    Body: {sceneName?, samples: int, useDenoising?: bool,
+           useAdaptiveSampling?: bool, adaptiveThreshold?: float}
+
+    Cycles defaults to 4096 samples, which makes quick previews needlessly
+    slow on CPU-only hosts; 16-64 samples is the useful preview range.
+    """
+    scene = get_scene(body.get("sceneName"))
+    cycles = getattr(scene, "cycles", None)
+    if cycles is None:
+        raise InvalidInputError("scene has no Cycles settings")
+    samples = body.get("samples")
+    if samples is None:
+        raise InvalidInputError("samples is required")
+    with composite_undo(f"render_set_cycles_samples:{scene.name}/{samples}"):
+        cycles.samples = max(1, int(samples))
+        if body.get("useDenoising") is not None:
+            cycles.use_denoising = bool(body["useDenoising"])
+        if body.get("useAdaptiveSampling") is not None:
+            cycles.use_adaptive_sampling = bool(body["useAdaptiveSampling"])
+        if body.get("adaptiveThreshold") is not None:
+            cycles.adaptive_threshold = float(body["adaptiveThreshold"])
+    return {
+        "ok": True,
+        "data": {
+            "sceneName": scene.name,
+            "samples": cycles.samples,
+            "useDenoising": cycles.use_denoising,
+            "useAdaptiveSampling": cycles.use_adaptive_sampling,
+        },
+        "refs": {"sceneName": scene.name},
+    }
+
+
+def _apply_cycles_samples(scene, body: dict[str, Any]) -> None:
+    """Optional per-render Cycles sample override (body.cyclesSamples)."""
+    samples = body.get("cyclesSamples")
+    if samples is None:
+        return
+    cycles = getattr(scene, "cycles", None)
+    if cycles is not None:
+        cycles.samples = max(1, int(samples))
+
+
 @handler("POST", "/render/set_resolution")
 def render_set_resolution(body: dict[str, Any]) -> dict[str, Any]:
     scene = get_scene(body.get("sceneName"))
@@ -72,6 +144,8 @@ def render_render_still(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepath")
     if not filepath:
         raise InvalidInputError("filepath is required")
+    _assert_engine_safe(scene)
+    _apply_cycles_samples(scene, body)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
@@ -92,6 +166,8 @@ def render_render_animation(body: dict[str, Any]) -> dict[str, Any]:
     filepath = body.get("filepathPrefix")
     if not filepath:
         raise InvalidInputError("filepathPrefix is required")
+    _assert_engine_safe(scene)
+    _apply_cycles_samples(scene, body)
     d = os.path.dirname(filepath)
     if d and not os.path.isdir(d):
         os.makedirs(d, exist_ok=True)
@@ -110,14 +186,131 @@ def render_render_animation(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Color-management enums are DYNAMIC in Blender: the static RNA
+# enum_items for view_transform/look carry only a 'NONE'
+# placeholder, and the real values come from the OCIO config at
+# runtime (look validity even depends on the active view
+# transform — probed on 4.2.9 and 5.3.1: AgX offers 'AgX - Punchy',
+# Filmic/Standard offer the contrast ladder). Discovery therefore
+# trial-assigns a candidate union on a THROWAWAY scene and keeps
+# what the running Blender accepts; the user's scene is never
+# touched by discovery. A failed RNA enum assignment is atomic
+# (the property keeps its previous value), which is what makes
+# trial assignment a safe probe.
+_VIEW_TRANSFORM_CANDIDATES = [
+    "Standard", "AgX", "Filmic", "Filmic Log", "Raw",
+    "Khronos PBR Neutral", "False Color", "ACES", "None", "XYZ", "sRGB",
+]
+_LOOK_CANDIDATES = [
+    "None", "AgX - Punchy", "AgX - Golden", "Punchy", "Golden",
+    "Very Low Contrast", "Low Contrast", "Medium Low Contrast",
+    "Medium Contrast", "Medium High Contrast", "High Contrast",
+    "Very High Contrast",
+]
+_PROBE_SCENE_NAME = "__BlenderAgentCMProbe"
+
+
+def _probe_view_settings():
+    """A throwaway scene's view settings, for enum discovery."""
+    import bpy  # type: ignore
+
+    leftover = bpy.data.scenes.get(_PROBE_SCENE_NAME)
+    if leftover is not None:
+        bpy.data.scenes.remove(leftover)
+    return bpy.data.scenes.new(_PROBE_SCENE_NAME)
+
+
+def _drop_probe_scene() -> None:
+    import bpy  # type: ignore
+
+    probe = bpy.data.scenes.get(_PROBE_SCENE_NAME)
+    if probe is not None:
+        bpy.data.scenes.remove(probe)
+
+
+def _available_view_transforms() -> list[str]:
+    probe = _probe_view_settings()
+    try:
+        available = []
+        for candidate in _VIEW_TRANSFORM_CANDIDATES:
+            try:
+                probe.view_settings.view_transform = candidate
+                available.append(candidate)
+            except (TypeError, ValueError):
+                continue
+        return available
+    finally:
+        _drop_probe_scene()
+
+
+def _available_looks(view_transform: str) -> list[str]:
+    """Looks the running Blender accepts UNDER a given transform."""
+    probe = _probe_view_settings()
+    try:
+        try:
+            probe.view_settings.view_transform = view_transform
+        except (TypeError, ValueError):
+            return []
+        available = []
+        for candidate in _LOOK_CANDIDATES:
+            try:
+                probe.view_settings.look = candidate
+                available.append(candidate)
+            except (TypeError, ValueError):
+                continue
+        return available
+    finally:
+        _drop_probe_scene()
+
+
+def _color_management_state(scene) -> dict[str, Any]:
+    vs = scene.view_settings
+    return {
+        "sceneName": scene.name,
+        "displayDevice": scene.display_settings.display_device,
+        "viewTransform": vs.view_transform,
+        "look": vs.look,
+        "exposure": vs.exposure,
+        "gamma": vs.gamma,
+        "availableViewTransforms": _available_view_transforms(),
+        "availableLooks": _available_looks(vs.view_transform),
+        "filmTransparent": scene.render.film_transparent,
+        "engine": scene.render.engine,
+    }
+
+
+@handler("POST", "/render/get_color_management")
+def render_get_color_management(body: dict[str, Any]) -> dict[str, Any]:
+    """Read the scene's color management (Phase 11). Read-only.
+
+    Body: {sceneName?}
+    Reports the current display device, view transform, look,
+    exposure and gamma, the film (transparent background) state and
+    engine — plus the view transforms and looks THIS Blender
+    actually offers, discovered from the live RNA enums.
+    """
+    scene = get_scene(body.get("sceneName"))
+    return {
+        "ok": True,
+        "data": _color_management_state(scene),
+        "refs": {"sceneName": scene.name},
+    }
+
+
 @handler("POST", "/render/set_view_transform")
 def render_set_view_transform(body: dict[str, Any]) -> dict[str, Any]:
     """Set the scene color-management view transform (S6-08).
 
     Body: {sceneName?, viewTransform?: 'Standard'|'AgX'|'Filmic'|...,
-           look?: str, exposure?: float, gamma?: float}
+           look?: str, exposure?: float, gamma?: float,
+           filmTransparent?: bool}
     Default Blender uses AgX which desaturates — set 'Standard' for vivid,
     reference-true color.
+
+    Phase 11: every value is validated against the live enums and
+    finite-number checks BEFORE anything is applied — an unknown
+    view transform or look is a structured error listing the valid
+    options, never a silent no-op (the look used to be swallowed).
     """
     scene = get_scene(body.get("sceneName"))
     vs = scene.view_settings
@@ -125,29 +318,53 @@ def render_set_view_transform(body: dict[str, Any]) -> dict[str, Any]:
     look = body.get("look")
     exposure = body.get("exposure")
     gamma = body.get("gamma")
+    film = body.get("filmTransparent")
+    if vt is not None:
+        available = _available_view_transforms()
+        if str(vt) not in available:
+            raise InvalidInputError(
+                f"Unknown viewTransform {vt!r}. Available: {available}"
+            )
+    if look is not None:
+        # Look validity depends on the transform in effect AFTER
+        # this call: the requested one when it is also being set.
+        effective_transform = str(vt) if vt is not None else vs.view_transform
+        available_looks = _available_looks(effective_transform)
+        if str(look) not in available_looks:
+            raise InvalidInputError(
+                f"Unknown look {look!r} for view transform "
+                f"{effective_transform!r}. Available: {available_looks}"
+            )
+    for label, value in (("exposure", exposure), ("gamma", gamma)):
+        if value is not None and (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
+            raise InvalidInputError(f"{label} must be a finite number (got {value!r})")
+    if film is not None and not isinstance(film, bool):
+        raise InvalidInputError(f"filmTransparent must be a boolean (got {film!r})")
     with composite_undo(f"render_set_view_transform:{scene.name}"):
         if vt is not None:
-            try:
-                vs.view_transform = str(vt)
-            except (TypeError, ValueError) as exc:
-                raise InvalidInputError(f"Unknown viewTransform {vt!r}: {exc}") from exc
+            vs.view_transform = str(vt)
         if look is not None:
-            try:
-                vs.look = str(look)
-            except (TypeError, ValueError):
-                pass
+            vs.look = str(look)
         if exposure is not None:
             vs.exposure = float(exposure)
         if gamma is not None:
             vs.gamma = float(gamma)
+        if film is not None:
+            scene.render.film_transparent = film
+    state = _color_management_state(scene)
     return {
         "ok": True,
         "data": {
-            "sceneName": scene.name,
-            "viewTransform": vs.view_transform,
-            "look": vs.look,
-            "exposure": vs.exposure,
-            "gamma": vs.gamma,
+            "sceneName": state["sceneName"],
+            "viewTransform": state["viewTransform"],
+            "look": state["look"],
+            "exposure": state["exposure"],
+            "gamma": state["gamma"],
+            "filmTransparent": state["filmTransparent"],
         },
         "refs": {"sceneName": scene.name},
     }

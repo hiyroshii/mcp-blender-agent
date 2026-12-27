@@ -41,11 +41,11 @@ export function registerFileTools(server: McpServer): void {
     },
     {
       name: "file_append_data",
-      description: "Append datablocks from another .blend file.",
+      description: "Append datablocks from another .blend file. Retries reuse datablocks already present and return serializable names and metadata.",
       inputSchema: {
         filepath: z.string().describe("Source .blend filepath."),
         datablockType: z
-          .enum(["Object", "Material", "Mesh", "Armature", "Action", "Image", "NodeGroup"])
+          .enum(["Object", "Collection", "Curve", "MetaBall", "Material", "Texture", "Image", "Action", "Armature", "Camera", "Light", "World", "NodeGroup", "GreasePencil", "Text", "Font", "Sound", "MovieClip", "Mask", "ParticleSettings", "ShapeKey", "Palette", "PaintCurve", "WorkSpace", "Mesh"])
           .describe("Datablock type to append."),
         names: z.array(z.string()).min(1).describe("Datablock names to append."),
       },
@@ -101,7 +101,7 @@ export function registerLibraryTools(server: McpServer): void {
     {
       name: "library_reload",
       description: "Reload a library by its filepath.",
-      inputSchema: { filepath: z.string().describe("Library filepath.") },
+      inputSchema: { filepath: z.string().describe("Library .blend filepath.") },
       handler: passthroughPost("/library/reload"),
     },
   ]);
@@ -119,12 +119,6 @@ export function registerAssetTools(server: McpServer): void {
         description: z.string().optional().describe("Asset description."),
       },
       handler: passthroughPost("/asset/mark"),
-    },
-    {
-      name: "asset_clear",
-      description: "Clear an object's asset marker.",
-      inputSchema: { objectName: z.string().describe("Object.") },
-      handler: passthroughPost("/asset/clear"),
     },
   ]);
 }

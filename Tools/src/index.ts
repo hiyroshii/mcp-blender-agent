@@ -64,6 +64,9 @@ import {
 } from "./tools/export.js";
 import { registerExecTools } from "./tools/exec.js";
 import { registerVisionTools } from "./tools/vision.js";
+import { registerBatchTools } from "./tools/batch.js";
+import { registerCurveTextTools } from "./tools/curve-text.js";
+import { activeProfile, exposedTools } from "./profiles.js";
 import { registerPostprocTools } from "./tools/postproc.js";
 import { registerParametricTools } from "./tools/parametric.js";
 import { registerGenerateTools } from "./tools/generate.js";
@@ -129,10 +132,26 @@ export function buildServer(): McpServer {
   registerParametricTools(server);
   registerGenerateTools(server);
 
+  // Phase 4 — batch operations (profile-filtered like every tool)
+  registerBatchTools(server);
+
+  // Phase 5 — curves and text
+  registerCurveTextTools(server);
+
+  console.error(
+    `[blender-agent] tool profile "${activeProfile()}": ${exposedTools().length} tools exposed.`,
+  );
   return server;
 }
 
 async function main(): Promise<void> {
+  // Phase 3: stdio is the default transport. Streamable HTTP is
+  // opt-in via BLENDER_AGENT_MCP_TRANSPORT=http (loopback + token).
+  if (process.env.BLENDER_AGENT_MCP_TRANSPORT === "http") {
+    const { startHttpTransport } = await import("./http-transport.js");
+    await startHttpTransport(buildServer);
+    return;
+  }
   const server = buildServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);

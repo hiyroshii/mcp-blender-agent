@@ -13,6 +13,13 @@ export type ToolResult<T = unknown> = {
   errorCode?: string;
   /** Human-readable error explanation (when ok=false). */
   message?: string;
+  /**
+   * Native MCP image payloads (Phase 2). The bridge attaches these for
+   * image-producing tools when the caller opts in; `toMcpResult` turns
+   * them into MCP image content blocks and keeps them out of the JSON
+   * text payload.
+   */
+  images?: { data: string; mimeType: string }[];
 };
 
 /** Lower-level response from the Blender HTTP layer. */

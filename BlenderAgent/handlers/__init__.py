@@ -13,11 +13,18 @@ from . import collision  # noqa: F401
 from . import uv  # noqa: F401
 from . import material  # noqa: F401
 from . import export_static  # noqa: F401
+from . import gltf_validate  # noqa: F401
 from . import file_io  # noqa: F401
 
 # Sprint 2 — Modifiers, mesh edit, armature, bones, sculpt, shape keys, animation
 from . import modifier  # noqa: F401
 from . import mesh_edit  # noqa: F401
+from . import mesh_analysis  # noqa: F401  (Phase 5)
+from . import curve_text  # noqa: F401  (Phase 5)
+from . import parenting  # noqa: F401  (Phase 6)
+from . import image_ops  # noqa: F401  (Phase 7)
+from . import rigging_weights  # noqa: F401  (Phase 8)
+from . import animation_frames  # noqa: F401  (Phase 9)
 from . import armature  # noqa: F401
 from . import bone  # noqa: F401
 from . import constraint  # noqa: F401
@@ -49,6 +56,12 @@ from . import import_ops  # noqa: F401
 
 # Sprint 5 — exec_python (env-flagged)
 from . import exec_python  # noqa: F401
+
+# Environment capability detection (fork addition)
+from . import environment  # noqa: F401
+
+# Import normalization (fork addition)
+from . import normalize  # noqa: F401
 
 # Sprint 6 — AAA pipeline: vision feedback, post-processing, parametric library
 from . import vision  # noqa: F401

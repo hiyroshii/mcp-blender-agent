@@ -27,6 +27,7 @@ describe("vision feedback (snapshot + contact_sheet)", () => {
       angle: "three_quarter",
       resolution: 256,
       samples: 8,
+      engine: "CYCLES",
       outputPath: filepath,
     });
     expect(res.ok).toBe(true);
@@ -49,6 +50,7 @@ describe("vision feedback (snapshot + contact_sheet)", () => {
       angles: ["front", "three_quarter"],
       resolution: 128,
       samples: 8,
+      engine: "CYCLES",
       outputPath: filepath,
     });
     expect(res.ok).toBe(true);

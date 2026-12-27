@@ -10,6 +10,7 @@ See the Copilot version for the full rule set:
 
 - Required output shape `{ ok, data, refs, nextSteps, warnings, errorCode }`.
 - Error code registry (single source of truth for both files — duplicate the table when adding codes).
+  Fork additions: `EEVEE_UNSAFE_ENVIRONMENT` (EEVEE render refused — background mode without EGL; switch to CYCLES or use `vision_render_preview`) and `VISION_UNSAFE_ENVIRONMENT` (vision tool needs a GUI viewport or EEVEE path unsafe here; use `vision_render_preview`).
 - Input validation with Zod (every param `.describe()`d, optional via `.optional()`).
 - ID-chaining convention (Blender is name-keyed: `objectName`, `materialName`, `actionName`, `boneName`, `nodeName`).
 - Tool description guidance (LLM audience; under 200 chars for simple; structured multiline for exports).

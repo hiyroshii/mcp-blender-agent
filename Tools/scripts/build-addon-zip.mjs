@@ -13,7 +13,7 @@
  * that's what Blender's Add-on installer expects.
  *
  * Runs cross-platform without adding a runtime/dev dependency: shells out to
- * PowerShell's Compress-Archive on Windows and to system `zip` on macOS/Linux.
+ * bsdtar on Windows and to system `zip` on macOS/Linux.
  */
 
 import { fileURLToPath } from "node:url";
@@ -61,17 +61,9 @@ const isWindows = platform() === "win32";
 let result;
 
 if (isWindows) {
-  const ps = [
-    "Compress-Archive",
-    "-Path",
-    `"${addonSource}"`,
-    "-DestinationPath",
-    `"${zipPath}"`,
-    "-Force",
-  ].join(" ");
-  result = spawnSync("powershell.exe", ["-NoProfile", "-Command", ps], {
-    stdio: "inherit",
-  });
+  result = spawnSync("tar.exe", [
+    "--format", "zip", "-cf", zipPath, "--exclude=__pycache__", "--exclude=*.pyc", "BlenderAgent",
+  ], { cwd: repoRoot, stdio: "inherit" });
 } else {
   result = spawnSync(
     "zip",
