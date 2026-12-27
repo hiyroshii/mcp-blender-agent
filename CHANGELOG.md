@@ -9,6 +9,11 @@ The MIT license and upstream copyright are preserved.
 
 ## [Unreleased] — fork `develop`
 
+### Changed - F18.8.2
+
+- Run the TypeScript build and add-on packaging on Node 24 in CI.
+- Require npm ci to succeed so a lockfile mismatch fails the build.
+
 ### Changed - F16.1 through F18 Windows validation
 
 - Update Vitest, Vite and Node typings. Run test files serially to avoid shared bridge port conflicts.
